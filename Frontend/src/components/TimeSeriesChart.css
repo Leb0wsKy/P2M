@@ -1,0 +1,20 @@
+.custom-tooltip {
+  background: rgba(255, 255, 255, 0.98);
+  border: 2px solid #000000;
+  border-radius: 8px;
+  padding: 0.75rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.custom-tooltip .label {
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+  color: #000000;
+  font-size: 0.875rem;
+}
+
+.custom-tooltip p {
+  margin: 0.25rem 0;
+  font-size: 0.8rem;
+  color: #333333;
+}
