@@ -1,10 +1,29 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { MapContainer, TileLayer, Polygon, Popup, Tooltip } from 'react-leaflet';
 import { Link } from 'react-router-dom';
+import axios from 'axios';
 import 'leaflet/dist/leaflet.css';
 import './CellMap.css';
 
+const API_URL = 'http://localhost:5000/api';
+
 const CellMap = ({ cells }) => {
+  // { [cellName]: kpiObject } – populated once on mount
+  const [allKpis, setAllKpis] = useState({});
+  const [kpisLoading, setKpisLoading] = useState(true);
+
+  useEffect(() => {
+    axios.get(`${API_URL}/cell-kpis`)
+      .then((res) => {
+        // res.data is { cellName: { kpi_composite_health, … }, … }
+        if (res.data && !res.data.error) {
+          setAllKpis(res.data);
+        }
+      })
+      .catch(() => { /* KPIs unavailable – bars will show N/A */ })
+      .finally(() => setKpisLoading(false));
+  }, []);
+
   // Calculate center of all cells
   const getCenter = () => {
     if (!cells || cells.length === 0) return [30.0, 31.2];
@@ -47,7 +66,7 @@ const CellMap = ({ cells }) => {
   const getStateColor = (state) => {
     switch (state) {
       case 'good':
-        return '#ffffff'; // White for good
+        return '#22c55e'; // Green for good
       case 'warning':
         return '#ff8800'; // Orange for warning
       case 'poor':
@@ -59,15 +78,54 @@ const CellMap = ({ cells }) => {
 
   const getStateLabel = (state) => {
     switch (state) {
-      case 'good':
-        return 'Good';
-      case 'warning':
-        return 'Warning';
-      case 'poor':
-        return 'Poor';
-      default:
-        return 'Unknown';
+      case 'good':    return 'Good';
+      case 'warning': return 'Warning';
+      case 'poor':    return 'Poor';
+      default:        return 'Unknown';
     }
+  };
+
+  // Color for metrics where higher = better (UEI, coverage, efficiency, health)
+  const getKpiColor = (value) => {
+    if (value == null) return '#888888';
+    if (value >= 70) return '#10b981';
+    if (value >= 45) return '#ff8800';
+    return '#dc2626';
+  };
+
+  // Color for congestion risk where higher = worse
+  const getCongestionColor = (value) => {
+    if (value == null) return '#888888';
+    if (value >= 70) return '#dc2626';
+    if (value >= 45) return '#ff8800';
+    return '#10b981';
+  };
+
+  const getHealthLabel = (score) => {
+    if (score == null) return 'N/A';
+    if (score >= 70) return 'Good';
+    if (score >= 45) return 'Watch';
+    return 'Alert';
+  };
+
+  const KpiBar = ({ label, value, colorFn }) => {
+    const color = colorFn(value);
+    return (
+      <div className="kpi-bar-row">
+        <div className="kpi-bar-header">
+          <span className="kpi-bar-label">{label}</span>
+          <span className="kpi-bar-value" style={{ color }}>
+            {value != null ? value.toFixed(1) : 'N/A'}
+          </span>
+        </div>
+        <div className="kpi-bar-track">
+          <div
+            className="kpi-bar-fill"
+            style={{ width: `${Math.min(value ?? 0, 100)}%`, background: color }}
+          />
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -115,40 +173,81 @@ const CellMap = ({ cells }) => {
               <Popup>
                 <div className="cell-popup">
                   <h3>{cell.cell_name}</h3>
-                  <div className="popup-row">
-                    <span className="label">eNodeB:</span>
-                    <span className="value">{cell.enodeb_name}</span>
-                  </div>
-                  <div className="popup-row">
-                    <span className="label">State:</span>
-                    <span className={`value state-${cell.state}`}>
-                      {getStateLabel(cell.state)}
-                    </span>
-                  </div>
-                  <div className="popup-row">
-                    <span className="label">Azimuth:</span>
-                    <span className="value">{cell.azimuth}°</span>
-                  </div>
-                  <div className="popup-row">
-                    <span className="label">Frequency:</span>
-                    <span className="value">{cell.frequency_band} MHz</span>
-                  </div>
-                  <div className="popup-row">
-                    <span className="label">Throughput:</span>
-                    <span className="value">{Math.round(cell.throughput)} kbps</span>
-                  </div>
-                  <div className="popup-row">
-                    <span className="label">Active Users:</span>
-                    <span className="value">{cell.active_users}</span>
-                  </div>
-                  <div className="popup-row">
-                    <span className="label">CQI:</span>
-                    <span className="value">{cell.cqi?.toFixed(1)}</span>
-                  </div>
-                  <div className="popup-row">
-                    <span className="label">Resource Load:</span>
-                    <span className="value">{cell.resource_blocks?.toFixed(1)}%</span>
-                  </div>
+
+                  {(() => {
+                    const kpis   = allKpis[cell.cell_name] ?? null;
+                    const health = kpis?.kpi_composite_health ?? null;
+
+                    return (
+                      <>
+                        {/* Health Score banner */}
+                        <div
+                          className="health-score-banner"
+                          style={{ borderColor: getKpiColor(health) }}
+                        >
+                          <span className="health-score-title">Composite Health</span>
+                          {kpisLoading ? (
+                            <span className="kpi-loading">Computing…</span>
+                          ) : (
+                            <span
+                              className="health-score-value"
+                              style={{ color: getKpiColor(health) }}
+                            >
+                              {health != null ? health.toFixed(1) : '—'}
+                              <span className="health-score-max">/100</span>
+                            </span>
+                          )}
+                          {!kpisLoading && (
+                            <span
+                              className="health-score-badge"
+                              style={{ background: getKpiColor(health) }}
+                            >
+                              {getHealthLabel(health)}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Cell identity */}
+                        <div className="popup-row">
+                          <span className="label">eNodeB:</span>
+                          <span className="value">{cell.enodeb_name}</span>
+                        </div>
+                        <div className="popup-row">
+                          <span className="label">Azimuth:</span>
+                          <span className="value">{cell.azimuth}°</span>
+                        </div>
+                        <div className="popup-row">
+                          <span className="label">Frequency:</span>
+                          <span className="value">{cell.frequency_band} MHz</span>
+                        </div>
+
+                        {/* KPI bars */}
+                        <div className="kpi-bars-section">
+                          <div className="kpi-bars-title">KPI Breakdown</div>
+                          {kpisLoading && (
+                            <div className="kpi-loading-bars">
+                              <div className="kpi-skeleton" />
+                              <div className="kpi-skeleton" />
+                              <div className="kpi-skeleton" />
+                              <div className="kpi-skeleton" />
+                            </div>
+                          )}
+                          {!kpisLoading && kpis && (
+                            <>
+                              <KpiBar label="Congestion Risk"  value={kpis.kpi_congestion_risk}  colorFn={getCongestionColor} />
+                              <KpiBar label="User Experience"  value={kpis.kpi_uei}               colorFn={getKpiColor} />
+                              <KpiBar label="Coverage Quality" value={kpis.kpi_coverage_quality}  colorFn={getKpiColor} />
+                              <KpiBar label="Cell Efficiency"  value={kpis.kpi_cell_efficiency}   colorFn={getKpiColor} />
+                            </>
+                          )}
+                          {!kpisLoading && !kpis && (
+                            <div className="kpi-error">KPIs unavailable</div>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
+
                   <Link to={`/manage/${cell.cell_name}`} className="manage-button">
                     Manage Cell
                   </Link>
@@ -162,7 +261,7 @@ const CellMap = ({ cells }) => {
       <div className="map-legend">
         <h4>Cell Status</h4>
         <div className="legend-item">
-          <span className="legend-color" style={{ background: '#ffffff' }}></span>
+          <span className="legend-color" style={{ background: '#22c55e' }}></span>
           <span>Good Performance</span>
         </div>
         <div className="legend-item">
