@@ -5,6 +5,178 @@ import './CellsAnalysis.css';
 
 const API_URL = 'http://localhost:5000/api';
 
+// Lightweight markdown renderer for LLM output
+const MarkdownBlock = ({ text }) => {
+  if (!text) return null;
+  const lines = text.split('\n');
+  let key = 0;
+  const elements = [];
+  let listItems = [];
+
+  const flushList = () => {
+    if (listItems.length) {
+      elements.push(<ul key={key++}>{listItems}</ul>);
+      listItems = [];
+    }
+  };
+
+  const renderInline = (str) => {
+    // Bold: **text**
+    const parts = str.split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((p, i) =>
+      p.startsWith('**') && p.endsWith('**')
+        ? <strong key={i}>{p.slice(2, -2)}</strong>
+        : p
+    );
+  };
+
+  for (const line of lines) {
+    if (/^### /.test(line)) {
+      flushList();
+      elements.push(<h4 key={key++} className="md-h4">{line.slice(4)}</h4>);
+    } else if (/^## /.test(line)) {
+      flushList();
+      elements.push(<h3 key={key++} className="md-h3">{line.slice(3)}</h3>);
+    } else if (/^# /.test(line)) {
+      flushList();
+      elements.push(<h2 key={key++} className="md-h2">{line.slice(2)}</h2>);
+    } else if (/^[-*] /.test(line) || /^\d+\. /.test(line)) {
+      listItems.push(<li key={key++}>{renderInline(line.replace(/^[-*] /, '').replace(/^\d+\. /, ''))}</li>);
+    } else if (line.trim() === '') {
+      flushList();
+      elements.push(<br key={key++} />);
+    } else {
+      flushList();
+      elements.push(<p key={key++} className="md-p">{renderInline(line)}</p>);
+    }
+  }
+  flushList();
+  return <div className="markdown-content">{elements}</div>;
+};
+
+// ── KPI helpers ──────────────────────────────────────────────────────────────
+const kpiStatus = (value, high, low) => {
+  if (value === null || value === undefined) return '';
+  if (value >= high) return 'good';
+  if (value >= low)  return 'warning';
+  return 'bad';
+};
+
+const kpiStatusInv = (value, low, high) => {
+  // Inverted: lower is better (e.g. congestion risk)
+  if (value === null || value === undefined) return '';
+  if (value <= low)  return 'good';
+  if (value <= high) return 'warning';
+  return 'bad';
+};
+
+const healthLabel = (v) => v >= 70 ? 'Good' : v >= 45 ? 'Watch' : 'Alert';
+
+const KpiGrid = ({ cell }) => (
+  <div className="performance-details">
+    <h3>KPI Overview</h3>
+    <div className="metrics-grid">
+      {/* Composite Health — the overall score */}
+      <div className={`metric-card kpi-health ${kpiStatus(cell.kpi_composite_health, 70, 45)}`}>
+        <span className="metric-label">Overall Health</span>
+        <span className="metric-value">{cell.kpi_composite_health ?? 'N/A'}<span className="metric-unit">/100</span></span>
+        <span className={`metric-status ${kpiStatus(cell.kpi_composite_health, 70, 45)}`}>
+          {cell.kpi_composite_health != null ? healthLabel(cell.kpi_composite_health) : '—'}
+        </span>
+      </div>
+      {/* Congestion Risk — lower is better */}
+      <div className="metric-card">
+        <span className="metric-label">Congestion Risk</span>
+        <span className="metric-value">{cell.kpi_congestion_risk ?? 'N/A'}<span className="metric-unit">/100</span></span>
+        <span className={`metric-status ${kpiStatusInv(cell.kpi_congestion_risk, 40, 70)}`}>
+          {cell.kpi_congestion_label ?? '—'}
+        </span>
+      </div>
+      {/* User Experience Index */}
+      <div className="metric-card">
+        <span className="metric-label">User Experience (UEI)</span>
+        <span className="metric-value">{cell.kpi_uei ?? 'N/A'}<span className="metric-unit">/100</span></span>
+        <span className={`metric-status ${kpiStatus(cell.kpi_uei, 70, 45)}`}>
+          {cell.kpi_uei != null ? healthLabel(cell.kpi_uei) : '—'}
+        </span>
+      </div>
+      {/* Coverage Quality */}
+      <div className="metric-card">
+        <span className="metric-label">Coverage Quality</span>
+        <span className="metric-value">{cell.kpi_coverage_quality ?? 'N/A'}<span className="metric-unit">/100</span></span>
+        <span className={`metric-status ${kpiStatus(cell.kpi_coverage_quality, 70, 45)}`}>
+          {cell.kpi_coverage_quality != null ? healthLabel(cell.kpi_coverage_quality) : '—'}
+        </span>
+      </div>
+      {/* Cell Efficiency */}
+      <div className="metric-card">
+        <span className="metric-label">Cell Efficiency</span>
+        <span className="metric-value">{cell.kpi_cell_efficiency ?? 'N/A'}<span className="metric-unit">/100</span></span>
+        <span className={`metric-status ${kpiStatus(cell.kpi_cell_efficiency, 70, 45)}`}>
+          {cell.kpi_cell_efficiency != null ? healthLabel(cell.kpi_cell_efficiency) : '—'}
+        </span>
+      </div>
+      {/* TA Zone */}
+      <div className="metric-card">
+        <span className="metric-label">Coverage Zone</span>
+        <span className="metric-value">{cell.kpi_ta_distance_m != null ? `${Math.round(cell.kpi_ta_distance_m)} m` : 'N/A'}</span>
+        <span className="metric-status info">{cell.kpi_ta_zone ?? '—'}</span>
+      </div>
+    </div>
+  </div>
+);
+
+const AvgKpiGrid = ({ cells }) => {
+  const avg = (field) => {
+    const vals = cells.map(c => c[field]).filter(v => v != null);
+    if (!vals.length) return null;
+    return Math.round((vals.reduce((s, v) => s + v, 0) / vals.length) * 100) / 100;
+  };
+  const health   = avg('kpi_composite_health');
+  const congRisk = avg('kpi_congestion_risk');
+  const uei      = avg('kpi_uei');
+  const coverage = avg('kpi_coverage_quality');
+  const effic    = avg('kpi_cell_efficiency');
+  const taM      = avg('kpi_ta_distance_m');
+  return (
+    <div className="performance-details">
+      <h3>Avg KPI Overview ({cells.length} cells)</h3>
+      <div className="metrics-grid">
+        <div className={`metric-card kpi-health ${kpiStatus(health, 70, 45)}`}>
+          <span className="metric-label">Avg Overall Health</span>
+          <span className="metric-value">{health ?? 'N/A'}<span className="metric-unit">/100</span></span>
+          <span className={`metric-status ${kpiStatus(health, 70, 45)}`}>{health != null ? healthLabel(health) : '—'}</span>
+        </div>
+        <div className="metric-card">
+          <span className="metric-label">Avg Congestion Risk</span>
+          <span className="metric-value">{congRisk ?? 'N/A'}<span className="metric-unit">/100</span></span>
+          <span className={`metric-status ${kpiStatusInv(congRisk, 40, 70)}`}>{congRisk != null ? (congRisk <= 40 ? 'Low' : congRisk <= 70 ? 'Moderate' : 'High') : '—'}</span>
+        </div>
+        <div className="metric-card">
+          <span className="metric-label">Avg UEI</span>
+          <span className="metric-value">{uei ?? 'N/A'}<span className="metric-unit">/100</span></span>
+          <span className={`metric-status ${kpiStatus(uei, 70, 45)}`}>{uei != null ? healthLabel(uei) : '—'}</span>
+        </div>
+        <div className="metric-card">
+          <span className="metric-label">Avg Coverage Quality</span>
+          <span className="metric-value">{coverage ?? 'N/A'}<span className="metric-unit">/100</span></span>
+          <span className={`metric-status ${kpiStatus(coverage, 70, 45)}`}>{coverage != null ? healthLabel(coverage) : '—'}</span>
+        </div>
+        <div className="metric-card">
+          <span className="metric-label">Avg Cell Efficiency</span>
+          <span className="metric-value">{effic ?? 'N/A'}<span className="metric-unit">/100</span></span>
+          <span className={`metric-status ${kpiStatus(effic, 70, 45)}`}>{effic != null ? healthLabel(effic) : '—'}</span>
+        </div>
+        <div className="metric-card">
+          <span className="metric-label">Avg Coverage Distance</span>
+          <span className="metric-value">{taM != null ? `${Math.round(taM)} m` : 'N/A'}</span>
+          <span className="metric-status info">Avg TA</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const CellsAnalysis = () => {
   const navigate = useNavigate();
   const [cells, setCells] = useState([]);
@@ -12,6 +184,10 @@ const CellsAnalysis = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [aiAnalysis, setAiAnalysis] = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState(null);
+  const [aiCellsKey, setAiCellsKey] = useState(''); // tracks which cells the last analysis is for
   const dropdownRef = useRef(null);
 
   useEffect(() => {
@@ -33,8 +209,16 @@ const CellsAnalysis = () => {
 
   const fetchCells = async () => {
     try {
-      const response = await axios.get(`${API_URL}/cell-locations`);
-      setCells(response.data);
+      const [cellsRes, kpisRes] = await Promise.all([
+        axios.get(`${API_URL}/cell-locations`),
+        axios.get(`${API_URL}/cell-kpis`),
+      ]);
+      const kpiMap = kpisRes.data; // { cellName: { kpi_* } }
+      const merged = cellsRes.data.map(cell => ({
+        ...cell,
+        ...(kpiMap[cell.cell_name] || {}),
+      }));
+      setCells(merged);
       setLoading(false);
     } catch (error) {
       console.error('Error fetching cells:', error);
@@ -137,6 +321,9 @@ const CellsAnalysis = () => {
   };
 
   const handleCellSelect = (cell) => {
+    setAiAnalysis(null);
+    setAiError(null);
+    setAiCellsKey('');
     setSelectedCells(prev => {
       const isSelected = prev.some(c => c.cell_name === cell.cell_name);
       if (isSelected) {
@@ -149,6 +336,25 @@ const CellsAnalysis = () => {
 
   const handleRemoveCell = (cellName) => {
     setSelectedCells(prev => prev.filter(c => c.cell_name !== cellName));
+  };
+
+  const runAiAnalysis = async () => {
+    if (!selectedCells.length) return;
+    const key = selectedCells.map(c => c.cell_name).sort().join(',');
+    setAiLoading(true);
+    setAiError(null);
+    setAiAnalysis(null);
+    setAiCellsKey(key);
+    try {
+      const res = await axios.post(`${API_URL}/cell-analysis`, {
+        cells: selectedCells.map(c => c.cell_name),
+      });
+      setAiAnalysis(res.data);
+    } catch (err) {
+      setAiError(err.response?.data?.error || 'Analysis agent unavailable. Make sure it is running on port 5002.');
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   const filteredCells = cells.filter(cell => 
@@ -255,70 +461,29 @@ const CellsAnalysis = () => {
                   ? `Analysis: ${selectedCells[0].cell_name}` 
                   : `Combined Analysis: ${selectedCells.length} Cells`}
               </h2>
-              {selectedCells.length === 1 && (
-                <button 
-                  className="manage-button"
-                  onClick={() => navigate(`/manage/${selectedCells[0].cell_name}`)}
+              <div className="panel-header-actions">
+                {selectedCells.length === 1 && (
+                  <button 
+                    className="manage-button"
+                    onClick={() => navigate(`/manage/${selectedCells[0].cell_name}`)}
+                  >
+                    Manage Configuration
+                  </button>
+                )}
+                <button
+                  className="ai-analysis-button"
+                  onClick={runAiAnalysis}
+                  disabled={aiLoading}
                 >
-                  Manage Configuration
+                  {aiLoading ? 'Analysing…' : 'AI Analysis'}
                 </button>
-              )}
+              </div>
             </div>
 
             {selectedCells.length === 1 ? (
               // Single cell view
               <>
-                <div className="performance-details">
-                  <h3>Performance Metrics</h3>
-                  <div className="metrics-grid">
-                    <div className="metric-card">
-                      <span className="metric-label">Throughput</span>
-                      <span className="metric-value">{Math.round(selectedCells[0].throughput)} kbps</span>
-                      <span className={`metric-status ${selectedCells[0].throughput < 4000 ? 'bad' : selectedCells[0].throughput < 10000 ? 'warning' : 'good'}`}>
-                        {selectedCells[0].throughput < 4000 ? 'Critical' : selectedCells[0].throughput < 10000 ? 'Warning' : 'Good'}
-                      </span>
-                    </div>
-                    <div className="metric-card">
-                      <span className="metric-label">Resource Load</span>
-                      <span className="metric-value">{selectedCells[0].resource_blocks.toFixed(1)}%</span>
-                      <span className={`metric-status ${selectedCells[0].resource_blocks > 90 ? 'bad' : selectedCells[0].resource_blocks > 80 ? 'warning' : 'good'}`}>
-                        {selectedCells[0].resource_blocks > 90 ? 'Critical' : selectedCells[0].resource_blocks > 80 ? 'Warning' : 'Good'}
-                      </span>
-                    </div>
-                    <div className="metric-card">
-                      <span className="metric-label">Active Users</span>
-                      <span className="metric-value">{selectedCells[0].active_users}</span>
-                      <span className={`metric-status ${selectedCells[0].active_users > 4 ? 'bad' : selectedCells[0].active_users > 1 ? 'warning' : 'good'}`}>
-                        {selectedCells[0].active_users > 4 ? 'Critical' : selectedCells[0].active_users > 1 ? 'Warning' : 'Good'}
-                      </span>
-                    </div>
-                    <div className="metric-card">
-                      <span className="metric-label">Performance Score</span>
-                      <span className="metric-value">{calculatePerformanceScore(selectedCells[0])}/100</span>
-                      <span className={`metric-status ${calculatePerformanceScore(selectedCells[0]) < 60 ? 'bad' : calculatePerformanceScore(selectedCells[0]) < 80 ? 'warning' : 'good'}`}>
-                        {calculatePerformanceScore(selectedCells[0]) < 60 ? 'Poor' : calculatePerformanceScore(selectedCells[0]) < 80 ? 'Fair' : 'Excellent'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="recommendations-section">
-                  <h3>Optimization Recommendations</h3>
-                  <div className="recommendations-list">
-                    {getRecommendations(selectedCells[0]).map((rec, index) => (
-                      <div key={index} className={`recommendation-card ${rec.priority}`}>
-                        <div className="rec-header">
-                          <span className={`priority-badge ${rec.priority}`}>
-                            {rec.priority === 'high' ? 'HIGH' : rec.priority === 'medium' ? 'MEDIUM' : rec.priority === 'low' ? 'LOW' : 'INFO'}
-                          </span>
-                          <h4>{rec.issue}</h4>
-                        </div>
-                        <p className="rec-description">{rec.recommendation}</p>
-                        <p className="rec-impact"><strong>Expected Impact:</strong> {rec.impact}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <KpiGrid cell={selectedCells[0]} />
               </>
             ) : (
               // Multiple cells view
@@ -333,82 +498,55 @@ const CellsAnalysis = () => {
                           <span className={`state-badge-small ${cell.state}`}>{cell.state.toUpperCase()}</span>
                         </div>
                         <div className="cell-compact-metrics">
-                          <span>Score: {calculatePerformanceScore(cell)}/100</span>
-                          <span>Throughput: {Math.round(cell.throughput)} kbps</span>
+                          <span>Health: {cell.kpi_composite_health ?? 'N/A'}/100</span>
+                          <span>UEI: {cell.kpi_uei ?? 'N/A'}</span>
                         </div>
                       </div>
                     ))}
                   </div>
                 </div>
 
-                <div className="performance-details">
-                  <h3>Average Performance Metrics</h3>
-                  <div className="metrics-grid">
-                    {(() => {
-                      const avg = calculateAverageMetrics(selectedCells);
-                      return (
-                        <>
-                          <div className="metric-card">
-                            <span className="metric-label">Avg Throughput</span>
-                            <span className="metric-value">{Math.round(avg.throughput)} kbps</span>
-                            <span className={`metric-status ${avg.throughput < 4000 ? 'bad' : avg.throughput < 10000 ? 'warning' : 'good'}`}>
-                              {avg.throughput < 4000 ? 'Critical' : avg.throughput < 10000 ? 'Warning' : 'Good'}
-                            </span>
-                          </div>
-                          <div className="metric-card">
-                            <span className="metric-label">Avg Resource Load</span>
-                            <span className="metric-value">{avg.resource_blocks.toFixed(1)}%</span>
-                            <span className={`metric-status ${avg.resource_blocks > 90 ? 'bad' : avg.resource_blocks > 80 ? 'warning' : 'good'}`}>
-                              {avg.resource_blocks > 90 ? 'Critical' : avg.resource_blocks > 80 ? 'Warning' : 'Good'}
-                            </span>
-                          </div>
-                          <div className="metric-card">
-                            <span className="metric-label">Avg Active Users</span>
-                            <span className="metric-value">{avg.active_users.toFixed(1)}</span>
-                            <span className={`metric-status ${avg.active_users > 4 ? 'bad' : avg.active_users > 1 ? 'warning' : 'good'}`}>
-                              {avg.active_users > 4 ? 'Critical' : avg.active_users > 1 ? 'Warning' : 'Good'}
-                            </span>
-                          </div>
-                          <div className="metric-card">
-                            <span className="metric-label">Avg Performance Score</span>
-                            <span className="metric-value">
-                              {Math.round(selectedCells.reduce((sum, cell) => sum + calculatePerformanceScore(cell), 0) / selectedCells.length)}/100
-                            </span>
-                            <span className={`metric-status ${
-                              (selectedCells.reduce((sum, cell) => sum + calculatePerformanceScore(cell), 0) / selectedCells.length) < 60 ? 'bad' : 
-                              (selectedCells.reduce((sum, cell) => sum + calculatePerformanceScore(cell), 0) / selectedCells.length) < 80 ? 'warning' : 'good'
-                            }`}>
-                              {(selectedCells.reduce((sum, cell) => sum + calculatePerformanceScore(cell), 0) / selectedCells.length) < 60 ? 'Poor' : 
-                               (selectedCells.reduce((sum, cell) => sum + calculatePerformanceScore(cell), 0) / selectedCells.length) < 80 ? 'Fair' : 'Excellent'}
-                            </span>
-                          </div>
-                        </>
-                      );
-                    })()}
-                  </div>
-                </div>
+                <AvgKpiGrid cells={selectedCells} />
 
-                <div className="recommendations-section">
-                  <h3>Combined Optimization Recommendations</h3>
-                  <div className="recommendations-list">
-                    {getCombinedRecommendations(selectedCells).map((rec, index) => (
-                      <div key={index} className={`recommendation-card ${rec.priority}`}>
-                        <div className="rec-header">
-                          <span className={`priority-badge ${rec.priority}`}>
-                            {rec.priority === 'high' ? 'HIGH' : rec.priority === 'medium' ? 'MEDIUM' : rec.priority === 'low' ? 'LOW' : 'INFO'}
-                          </span>
-                          <div>
-                            <h4>{rec.issue}</h4>
-                            <span className="cell-tag">{rec.cellName}</span>
-                          </div>
-                        </div>
-                        <p className="rec-description">{rec.recommendation}</p>
-                        <p className="rec-impact"><strong>Expected Impact:</strong> {rec.impact}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
               </>
+            )}
+
+            {/* AI Analysis */}
+            {(aiLoading || aiError || aiAnalysis) && (
+              <div className="ai-analysis-panel">
+                <div className="ai-panel-header">
+                  <span className="ai-panel-icon">🤖</span>
+                  <h3>AI Analysis</h3>
+                  {aiAnalysis && (
+                    <span className="ai-model-badge">{aiAnalysis.model}</span>
+                  )}
+                </div>
+
+                {aiLoading && (
+                  <div className="ai-loading">
+                    <div className="ai-spinner" />
+                    <p>The LLM is analysing {selectedCells.length > 1 ? `${selectedCells.length} cells` : selectedCells[0]?.cell_name}…<br/>
+                    <small>This may take 20–60 s depending on your hardware.</small></p>
+                  </div>
+                )}
+
+                {aiError && (
+                  <div className="ai-error">
+                    <strong>⚠ Error:</strong> {aiError}
+                  </div>
+                )}
+
+                {aiAnalysis && !aiLoading && (
+                  <>
+                    {aiAnalysis.missing_cells?.length > 0 && (
+                      <div className="ai-warning">
+                        No data found for: {aiAnalysis.missing_cells.join(', ')}
+                      </div>
+                    )}
+                    <MarkdownBlock text={aiAnalysis.analysis} />
+                  </>
+                )}
+              </div>
             )}
           </div>
         ) : (

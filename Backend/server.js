@@ -284,6 +284,16 @@ app.get('/api/cell-locations', (_req, res) => {
       resource_blocks: Math.round(avgPrb         * 10) / 10,
       signal_power:    Math.round(avgSignalPower),
       tilt:            6,
+      // KPI fields
+      kpi_congestion_risk:  cellKpis[cellName]?.kpi_congestion_risk  ?? null,
+      kpi_congestion_label: cellKpis[cellName]?.kpi_congestion_label ?? null,
+      kpi_uei:              cellKpis[cellName]?.kpi_uei               ?? null,
+      kpi_cqi_modulation:   cellKpis[cellName]?.kpi_cqi_modulation    ?? null,
+      kpi_coverage_quality: cellKpis[cellName]?.kpi_coverage_quality  ?? null,
+      kpi_cell_efficiency:  cellKpis[cellName]?.kpi_cell_efficiency   ?? null,
+      kpi_composite_health: cellKpis[cellName]?.kpi_composite_health  ?? null,
+      kpi_ta_distance_m:    cellKpis[cellName]?.kpi_ta_distance_m     ?? null,
+      kpi_ta_zone:          cellKpis[cellName]?.kpi_ta_zone           ?? null,
     };
 
     return cell;
@@ -475,6 +485,45 @@ app.get('/api/alerts', (_req, res) => {
   }
 
   res.json(alerts);
+});
+
+// ── POST /api/cell-analysis ────────────────────────────────────────────────
+// Proxies analysis requests to the Python LLM agent on port 5002.
+// Body: { cells: ['cell_name_1', 'cell_name_2', …] }
+app.post('/api/cell-analysis', (req, res) => {
+  const body = JSON.stringify(req.body);
+
+  const options = {
+    hostname: '127.0.0.1',
+    port: 5002,
+    path: '/analyze',
+    method: 'POST',
+    headers: {
+      'Content-Type':   'application/json',
+      'Content-Length': Buffer.byteLength(body),
+    },
+  };
+
+  const proxyReq = http.request(options, (proxyRes) => {
+    let data = '';
+    proxyRes.on('data',  (chunk) => { data += chunk; });
+    proxyRes.on('end',   () => {
+      try {
+        res.status(proxyRes.statusCode).json(JSON.parse(data));
+      } catch (_) {
+        res.status(502).json({ error: 'Invalid response from analysis agent' });
+      }
+    });
+  });
+
+  proxyReq.on('error', () => {
+    res.status(503).json({
+      error: 'Analysis agent unavailable. Start it with: python AnalysisAgent/agent.py',
+    });
+  });
+
+  proxyReq.write(body);
+  proxyReq.end();
 });
 
 // ── POST /api/chat ─────────────────────────────────────────────────────────
