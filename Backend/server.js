@@ -6,6 +6,7 @@ const fs      = require('fs');
 const path    = require('path');
 const http    = require('http');
 const { parse } = require('csv-parse');
+const { simulate: dtSimulate } = require('../DigitalTwin/simulation');
 
 const app  = express();
 const PORT = 5000;
@@ -485,6 +486,42 @@ app.get('/api/alerts', (_req, res) => {
   }
 
   res.json(alerts);
+});
+
+// ── POST /api/digital-twin/simulate ───────────────────────────────────────
+// Runs the Digital Twin simulation for a single cell.
+// Body:
+//   { cell_name, params: { tilt_new, rs_power_delta, a3_offset }, neighbour_prb? }
+app.post('/api/digital-twin/simulate', (req, res) => {
+  const { cell_name, params = {}, neighbour_prb = null } = req.body;
+
+  if (!cell_name) {
+    return res.status(400).json({ error: 'cell_name is required' });
+  }
+
+  // Collect grouped rows for this cell
+  const rows = csvRows.filter(r => r.cell_name === cell_name);
+  if (!rows.length) {
+    return res.status(404).json({ error: `Cell '${cell_name}' not found in dataset` });
+  }
+
+  // Build averaged raw metrics
+  const cellData = {
+    avg_prb:        avgField(rows, 'ft_physical_resource_blocks_load_dl'),
+    avg_users:      avgField(rows, 'l_traffic_activeuser_dl_avg'),
+    avg_throughput: avgField(rows, THRPUT_COL),
+    avg_cqi:        avgField(rows, 'ft_4g_lte_average_reported_cqi'),
+    avg_ta:         avgField(rows, 'ot_average_ta'),
+    avg_ref_pwr:    avgField(rows, 'referencesignalpwr'),
+    baseline_tilt:  6, // default baseline electrical tilt (degrees)
+  };
+
+  try {
+    const result = dtSimulate(cellData, params, neighbour_prb);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: 'Simulation engine error: ' + err.message });
+  }
 });
 
 // ── POST /api/cell-analysis ────────────────────────────────────────────────

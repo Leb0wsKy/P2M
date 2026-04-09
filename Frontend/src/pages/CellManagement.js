@@ -1,319 +1,462 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import './CellManagement.css';
 
 const API_URL = 'http://localhost:5000/api';
 
+const CONFIDENCE_BADGE = {
+  HIGH: { label: 'HIGH', cls: 'confidence-high' },
+  LOW:  { label: 'LOW — Human Review Required', cls: 'confidence-low' },
+};
+
+const SEVERITY_ICON = {
+  critical: '',
+  warning:  '',
+  info:     '',
+};
+
 const CellManagement = () => {
   const { cellName } = useParams();
   const navigate = useNavigate();
+
   const [cellData, setCellData] = useState(null);
-  const [originalConfig, setOriginalConfig] = useState(null);
-  const [newConfig, setNewConfig] = useState({
-    signal_power: 0,
-    tilt: 0,
-    frequency_band: ''
-  });
-  const [comparison, setComparison] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchCellData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cellName]);
+  // Digital Twin parameters
+  const [params, setParams] = useState({
+    tilt_new:       6,
+    rs_power_delta: 0,
+    a3_offset:      0,
+  });
 
-  const fetchCellData = async () => {
+  // Simulation result
+  const [simResult, setSimResult]     = useState(null);
+  const [simLoading, setSimLoading]   = useState(false);
+  const [simError, setSimError]       = useState(null);
+
+  // ── fetch cell data ──────────────────────────────────────────────────
+  const fetchCellData = useCallback(async () => {
     try {
       const response = await axios.get(`${API_URL}/cell-locations`);
       const cell = response.data.find(c => c.cell_name === cellName);
-      
       if (cell) {
         setCellData(cell);
-        const config = {
-          signal_power: cell.signal_power || 20,
-          tilt: cell.tilt || 6,
-          frequency_band: cell.frequency_band || '1800'
-        };
-        setOriginalConfig(config);
-        setNewConfig(config);
       }
       setLoading(false);
-    } catch (error) {
-      console.error('Error fetching cell data:', error);
+    } catch {
       setLoading(false);
     }
+  }, [cellName]);
+
+  useEffect(() => {
+    fetchCellData();
+  }, [fetchCellData]);
+
+  // ── parameter handlers ───────────────────────────────────────────────
+  const handleParam = (key, value) => {
+    setParams(prev => ({ ...prev, [key]: value }));
+    setSimResult(null);
+    setSimError(null);
   };
 
-  const handleConfigChange = (param, value) => {
-    setNewConfig(prev => ({
-      ...prev,
-      [param]: value
-    }));
+  // ── run Digital Twin simulation ───────────────────────────────────────
+  const runSimulation = async () => {
+    setSimLoading(true);
+    setSimError(null);
+    setSimResult(null);
+    try {
+      const response = await axios.post(`${API_URL}/digital-twin/simulate`, {
+        cell_name: cellName,
+        params,
+      });
+      setSimResult(response.data);
+    } catch (err) {
+      setSimError(
+        err.response?.data?.error || 'Simulation failed — check that the backend is running.'
+      );
+    } finally {
+      setSimLoading(false);
+    }
   };
 
-  const calculateImpact = () => {
-    if (!cellData || !originalConfig) return;
-
-    const changes = [];
-    let scoreChange = 0;
-
-    // Signal Power Impact
-    if (newConfig.signal_power !== originalConfig.signal_power) {
-      const powerDiff = newConfig.signal_power - originalConfig.signal_power;
-      if (powerDiff > 0) {
-        changes.push(`Signal power increased by ${powerDiff} dBm - Coverage will improve`);
-        scoreChange += 5;
-      } else {
-        changes.push(`Signal power decreased by ${Math.abs(powerDiff)} dBm - Coverage will reduce`);
-        scoreChange -= 5;
-      }
-    }
-
-    // Tilt Impact
-    if (newConfig.tilt !== originalConfig.tilt) {
-      const tiltDiff = newConfig.tilt - originalConfig.tilt;
-      const absDiff = Math.abs(tiltDiff);
-      
-      if (tiltDiff > 0) {
-        changes.push(`Tilt adjusted by ${absDiff}° downtilt - Coverage focused closer, improved signal at cell edge`);
-        if (tiltDiff > 3) {
-          changes.push('Significant downtilt may reduce coverage area');
-          scoreChange -= 2;
-        } else {
-          scoreChange += 3;
-        }
-      } else {
-        changes.push(`Tilt adjusted by ${absDiff}° uptilt - Coverage extended further, may impact nearby cells`);
-        if (Math.abs(tiltDiff) > 3) {
-          changes.push('Significant uptilt may cause interference with neighboring cells');
-          scoreChange -= 2;
-        } else {
-          scoreChange += 2;
-        }
-      }
-    }
-
-    // Frequency Band Impact
-    if (newConfig.frequency_band !== originalConfig.frequency_band) {
-      changes.push(`Frequency band changed to ${newConfig.frequency_band} MHz`);
-      const newFreq = parseInt(newConfig.frequency_band);
-      const oldFreq = parseInt(originalConfig.frequency_band);
-      
-      if (newFreq > oldFreq) {
-        changes.push('Higher frequency - Better capacity, shorter range');
-        scoreChange += 2;
-      } else {
-        changes.push('Lower frequency - Better coverage, lower capacity');
-        scoreChange += 3;
-      }
-    }
-
-    // Calculate expected performance
-    const currentPerformance = calculatePerformanceScore(cellData);
-    const expectedPerformance = currentPerformance + scoreChange;
-
-    setComparison({
-      changes,
-      currentScore: currentPerformance,
-      expectedScore: expectedPerformance,
-      recommendation: expectedPerformance > currentPerformance ? 'Better' : expectedPerformance < currentPerformance ? 'Worse' : 'Neutral'
-    });
+  // ── reset parameters ─────────────────────────────────────────────────
+  const resetParams = () => {
+    setParams({ tilt_new: 6, rs_power_delta: 0, a3_offset: 0 });
+    setSimResult(null);
+    setSimError(null);
   };
 
-  const calculatePerformanceScore = (cell) => {
-    // Score calculation based on the same logic as cell state
-    // State logic:
-    // - POOR: resource_blocks > 90 OR active_users > 4 OR throughput < 4000
-    // - WARNING: resource_blocks > 80 OR active_users > 1 OR throughput < 10000
-    // - GOOD: otherwise
-    
-    let score = 100; // Start with perfect score
-    
-    // Throughput scoring (0-40 points deduction)
-    if (cell.throughput < 4000) {
-      score -= 40; // Critical - POOR state
-    } else if (cell.throughput < 10000) {
-      score -= 20; // WARNING state
-    } else if (cell.throughput < 15000) {
-      score -= 10; // Room for improvement
-    }
-    // else: Good throughput (>= 15000), no deduction
-
-    // Resource blocks scoring (0-40 points deduction)
-    if (cell.resource_blocks > 90) {
-      score -= 40; // Critical - POOR state
-    } else if (cell.resource_blocks > 80) {
-      score -= 20; // WARNING state
-    } else if (cell.resource_blocks > 70) {
-      score -= 10; // Getting busy
-    }
-    // else: Good resource usage (<= 70), no deduction
-
-    // Active users scoring (0-20 points deduction)
-    if (cell.active_users > 4) {
-      score -= 20; // Critical - POOR state
-    } else if (cell.active_users > 1) {
-      score -= 10; // WARNING state
-    }
-    // else: Low active users (<= 1), no deduction
-
-    return Math.max(0, score); // Ensure score doesn't go below 0
+  // ── helpers ──────────────────────────────────────────────────────────
+  const deltaClass = (val) => {
+    if (val === 0) return '';
+    return val > 0 ? 'delta-pos' : 'delta-neg';
   };
 
-  if (loading) {
-    return <div className="cell-management loading">Loading cell data...</div>;
-  }
+  const deltaSign = (val) => (val > 0 ? '+' : '');
 
-  if (!cellData) {
-    return <div className="cell-management error">Cell not found</div>;
-  }
+  // For health/UEI/coverage/efficiency: positive delta = improvement
+  const healthDeltaClass = (val) => {
+    if (val === 0) return '';
+    return val > 0 ? 'delta-improvement' : 'delta-degradation';
+  };
+
+  // For congestion/PRB: positive delta = degradation
+  const congestionDeltaClass = (val) => {
+    if (val === 0) return '';
+    return val > 0 ? 'delta-degradation' : 'delta-improvement';
+  };
+
+  const statusClass = (status) => {
+    switch ((status || '').toLowerCase()) {
+      case 'good':  return 'status-good';
+      case 'watch': return 'status-watch';
+      case 'alert': return 'status-alert';
+      default:      return '';
+    }
+  };
+
+  if (loading) return <div className="cell-management loading">Loading cell data…</div>;
+  if (!cellData) return <div className="cell-management error">Cell not found</div>;
+
+  const tiltLabel = () => {
+    const d = params.tilt_new - 6;
+    if (Math.abs(d) < 0.05) return 'Neutral (6°)';
+    if (d > 0) return `${d.toFixed(1)}° extra Downtilt`;
+    return `${Math.abs(d).toFixed(1)}° Uptilt`;
+  };
+
+  const tiltLabelCls = () => {
+    const d = params.tilt_new - 6;
+    if (Math.abs(d) < 0.05) return 'neutral';
+    return d > 0 ? 'downtilt' : 'uptilt';
+  };
 
   return (
     <div className="cell-management">
+      {/* ── Header ──────────────────────────────────────────────────── */}
       <div className="management-header">
         <button className="back-button" onClick={() => navigate('/')}>
           ← Back to Dashboard
         </button>
-        <h1>Manage Cell: {cellName}</h1>
+        <div className="header-title-row">
+          <h1>Digital Twin — {cellName}</h1>
+          <span className="dt-badge">SIMULATION MODE</span>
+        </div>
+        <p className="header-subtitle">
+          Adjust parameters below and run the simulation to preview KPI impact
+          before applying any change to the live network.
+        </p>
       </div>
 
       <div className="management-content">
-        {/* Current Status */}
+        {/* ── Current Status ──────────────────────────────────────── */}
         <div className="status-card">
-          <h2>Current Status</h2>
+          <div className="status-card-header">
+            <h2>Live Cell KPIs</h2>
+            <div className={`overall-health-badge ${statusClass(cellData.kpi_cell_status)}`}>
+              <span className="health-score">{cellData.kpi_composite_health ?? '—'}</span>
+              <span className="health-label">/ 100 — {cellData.kpi_cell_status ?? cellData.state.charAt(0).toUpperCase() + cellData.state.slice(1)}</span>
+            </div>
+          </div>
           <div className="status-grid">
             <div className="status-item">
-              <span className="label">State:</span>
-              <span className={`value state-${cellData.state}`}>
-                {cellData.state.toUpperCase()}
+              <span className="label">Congestion Risk</span>
+              <span className={`value kpi-score ${cellData.kpi_congestion_label === 'High' ? 'kpi-bad' : cellData.kpi_congestion_label === 'Medium' ? 'kpi-warn' : 'kpi-good'}`}>
+                {cellData.kpi_congestion_risk ?? '—'}
               </span>
+              <span className="kpi-sub">{cellData.kpi_congestion_label ?? '—'}</span>
             </div>
             <div className="status-item">
-              <span className="label">Throughput:</span>
-              <span className="value">{Math.round(cellData.throughput)} kbps</span>
+              <span className="label">User Experience Index</span>
+              <span className={`value kpi-score ${(cellData.kpi_uei ?? 0) >= 70 ? 'kpi-good' : (cellData.kpi_uei ?? 0) >= 45 ? 'kpi-warn' : 'kpi-bad'}`}>
+                {cellData.kpi_uei ?? '—'}
+              </span>
+              <span className="kpi-sub">{cellData.cqi_modulation ?? cellData.kpi_cqi_modulation ?? '—'}</span>
             </div>
             <div className="status-item">
-              <span className="label">Active Users:</span>
-              <span className="value">{cellData.active_users}</span>
+              <span className="label">Coverage Quality</span>
+              <span className={`value kpi-score ${(cellData.kpi_coverage_quality ?? 0) >= 70 ? 'kpi-good' : (cellData.kpi_coverage_quality ?? 0) >= 45 ? 'kpi-warn' : 'kpi-bad'}`}>
+                {cellData.kpi_coverage_quality ?? '—'}
+              </span>
+              <span className="kpi-sub">TA zone: {cellData.kpi_ta_zone ?? '—'} · {cellData.kpi_ta_distance_m != null ? `${Math.round(cellData.kpi_ta_distance_m)} m` : '—'}</span>
             </div>
             <div className="status-item">
-              <span className="label">Resource Load:</span>
-              <span className="value">{cellData.resource_blocks?.toFixed(1)}%</span>
+              <span className="label">Cell Efficiency</span>
+              <span className={`value kpi-score ${(cellData.kpi_cell_efficiency ?? 0) >= 70 ? 'kpi-good' : (cellData.kpi_cell_efficiency ?? 0) >= 45 ? 'kpi-warn' : 'kpi-bad'}`}>
+                {cellData.kpi_cell_efficiency ?? '—'}
+              </span>
+              <span className="kpi-sub">Throughput / PRB ratio</span>
             </div>
             <div className="status-item">
-              <span className="label">Performance Score:</span>
-              <span className="value score">{calculatePerformanceScore(cellData)}/100</span>
+              <span className="label">PRB Load</span>
+              <span className={`value kpi-score ${(cellData.resource_blocks ?? 0) > 80 ? 'kpi-bad' : (cellData.resource_blocks ?? 0) > 60 ? 'kpi-warn' : 'kpi-good'}`}>
+                {cellData.resource_blocks?.toFixed(1) ?? '—'}%
+              </span>
+              <span className="kpi-sub">Avg active users: {cellData.active_users}</span>
+            </div>
+            <div className="status-item">
+              <span className="label">Throughput</span>
+              <span className={`value kpi-score ${(cellData.throughput ?? 0) >= 15000 ? 'kpi-good' : (cellData.throughput ?? 0) >= 10000 ? 'kpi-warn' : 'kpi-bad'}`}>
+                {Math.round(cellData.throughput ?? 0).toLocaleString()}
+              </span>
+              <span className="kpi-sub">kbps · CQI {cellData.cqi} ({cellData.kpi_cqi_modulation ?? '—'})</span>
             </div>
           </div>
         </div>
 
-        {/* Configuration and Comparison Grid */}
+        {/* ── Parameter + Simulation grid ─────────────────────────── */}
         <div className="config-comparison-grid">
-          {/* Configuration Panel */}
+          {/* ── Left: Parameter Controls ─────────────────────────── */}
           <div className="config-card">
-            <h2>Adjust Configuration</h2>
-            
-            <div className="config-controls">
-              <div className="control-group">
-                <label>Signal Power (dBm)</label>
-                <input
-                  type="range"
-                  min="10"
-                  max="30"
-                  value={newConfig.signal_power}
-                  onChange={(e) => handleConfigChange('signal_power', parseFloat(e.target.value))}
-                />
-                <span className="value-display">{newConfig.signal_power} dBm</span>
-              </div>
+            <h2>Parameter Configuration</h2>
 
+            <div className="config-controls">
+              {/* ── Parameter 1: Electrical Tilt ──────────────────── */}
               <div className="control-group">
-                <label>Antenna Tilt (degrees)</label>
-                <div className="tilt-display">
-                  <span className={`tilt-label ${newConfig.tilt < 6 ? 'uptilt' : newConfig.tilt > 6 ? 'downtilt' : 'neutral'}`}>
-                    {newConfig.tilt < 6 ? `${(6 - newConfig.tilt).toFixed(1)}° Uptilt` : 
-                     newConfig.tilt > 6 ? `${(newConfig.tilt - 6).toFixed(1)}° Downtilt` : 
-                     'Neutral (6°)'}
-                  </span>
+                <div className="param-header">
+                  <label>Parameter 1 — Electrical Tilt</label>
+                  <span className="param-unit">{params.tilt_new.toFixed(1)}°</span>
+                </div>
+                <p className="param-desc">
+                  Controls vertical antenna beam orientation. Most impactful parameter — affects
+                  coverage footprint and inter-cell interference.
+                </p>
+                <div className="tilt-badge-row">
+                  <span className={`tilt-label ${tiltLabelCls()}`}>{tiltLabel()}</span>
                 </div>
                 <input
                   type="range"
                   min="0"
-                  max="12"
+                  max="20"
                   step="0.5"
-                  value={newConfig.tilt}
-                  onChange={(e) => handleConfigChange('tilt', parseFloat(e.target.value))}
+                  value={params.tilt_new}
+                  onChange={e => handleParam('tilt_new', parseFloat(e.target.value))}
                 />
-                <div className="tilt-range-labels">
+                <div className="range-labels">
                   <span>0° (Max Uptilt)</span>
-                  <span>6° (Neutral)</span>
-                  <span>12° (Max Downtilt)</span>
+                  <span>6° (Baseline)</span>
+                  <span>20° (Max Downtilt)</span>
                 </div>
               </div>
 
+              {/* ── Parameter 2: RS Power Offset ──────────────────── */}
               <div className="control-group">
-                <label>Frequency Band (MHz)</label>
-                <select
-                  value={newConfig.frequency_band}
-                  onChange={(e) => handleConfigChange('frequency_band', e.target.value)}
-                >
-                  <option value="800">800 (Band 20)</option>
-                  <option value="1800">1800 (Band 3)</option>
-                  <option value="2100">2100 (Band 1)</option>
-                </select>
+                <div className="param-header">
+                  <label>Parameter 2 — Reference Signal Power Offset</label>
+                  <span className={`param-unit ${params.rs_power_delta > 0 ? 'val-positive' : params.rs_power_delta < 0 ? 'val-negative' : ''}`}>
+                    {params.rs_power_delta > 0 ? '+' : ''}{params.rs_power_delta} dBm
+                  </span>
+                </div>
+                <p className="param-desc">
+                  Scales received signal strength. Higher power improves RSRP, CQI, and throughput,
+                  but increases neighbour interference. Range limited to ±3 dBm (EIRP budget).
+                </p>
+                <input
+                  type="range"
+                  min="-6"
+                  max="6"
+                  step="0.5"
+                  value={params.rs_power_delta}
+                  onChange={e => handleParam('rs_power_delta', parseFloat(e.target.value))}
+                />
+                <div className="range-labels">
+                  <span>−6 dBm</span>
+                  <span>0 (No change)</span>
+                  <span>+6 dBm</span>
+                </div>
+              </div>
+
+              {/* ── Parameter 3: A3 Handover Offset ───────────────── */}
+              <div className="control-group">
+                <div className="param-header">
+                  <label>Parameter 3 — A3 Handover Offset</label>
+                  <span className={`param-unit ${params.a3_offset < 0 ? 'val-positive' : params.a3_offset > 0 ? 'val-negative' : ''}`}>
+                    {params.a3_offset > 0 ? '+' : ''}{params.a3_offset} dB
+                  </span>
+                </div>
+                <p className="param-desc">
+                  Load-balancing threshold. Negative offset triggers earlier handover (offloads traffic).
+                  Positive offset retains users longer. Offload is only safe if neighbour PRB &lt; 70%.
+                </p>
+                <input
+                  type="range"
+                  min="-6"
+                  max="6"
+                  step="1"
+                  value={params.a3_offset}
+                  onChange={e => handleParam('a3_offset', parseInt(e.target.value))}
+                />
+                <div className="range-labels">
+                  <span>−6 dB (Offload)</span>
+                  <span>0 (Neutral)</span>
+                  <span>+6 dB (Retain)</span>
+                </div>
               </div>
             </div>
 
-            <button className="analyze-button" onClick={calculateImpact}>
-              Analyze Impact
-            </button>
+            <div className="action-buttons">
+              <button className="simulate-button" onClick={runSimulation} disabled={simLoading}>
+                {simLoading ? 'Running Simulation…' : '▶  Run Digital Twin Simulation'}
+              </button>
+              <button className="reset-button" onClick={resetParams}>
+                Reset
+              </button>
+            </div>
           </div>
 
-          {/* Comparison Results */}
-          {comparison ? (
+          {/* ── Right: Simulation Results ─────────────────────────── */}
+          {simError ? (
+            <div className="comparison-card error-card">
+              <h2>Simulation Error</h2>
+              <div className="error-message">{simError}</div>
+            </div>
+          ) : simResult ? (
             <div className="comparison-card">
-              <h2>Impact Analysis</h2>
-              
-              <div className="comparison-scores">
-                <div className="score-item">
-                  <span className="label">Current Score</span>
-                  <span className="score current">{comparison.currentScore}/100</span>
-                </div>
-                <div className="score-arrow">→</div>
-                <div className="score-item">
-                  <span className="label">Expected Score</span>
-                  <span className={`score expected ${comparison.recommendation.toLowerCase()}`}>
-                    {comparison.expectedScore}/100
+              <div className="result-header">
+                <h2>Simulation Results</h2>
+                <div className="confidence-row">
+                  <span className={`confidence-badge ${CONFIDENCE_BADGE[simResult.confidence]?.cls}`}>
+                    Confidence: {CONFIDENCE_BADGE[simResult.confidence]?.label}
                   </span>
+                  {simResult.human_approval && (
+                    <span className="approval-badge">⚠ Human Approval Required</span>
+                  )}
                 </div>
               </div>
 
-              <div className={`recommendation ${comparison.recommendation.toLowerCase()}`}>
-                <h3>Recommendation: {comparison.recommendation}</h3>
+              {/* KPI comparison table */}
+              <div className="kpi-table-wrapper">
+                <table className="kpi-table">
+                  <thead>
+                    <tr>
+                      <th>KPI</th>
+                      <th>Baseline</th>
+                      <th>Simulated</th>
+                      <th>Delta</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Composite Health</td>
+                      <td><span className={statusClass(simResult.baseline.cell_status)}>{simResult.baseline.composite_health}</span></td>
+                      <td><span className={statusClass(simResult.simulated.cell_status)}>{simResult.simulated.composite_health}</span></td>
+                      <td><span className={healthDeltaClass(simResult.delta.composite_health)}>{deltaSign(simResult.delta.composite_health)}{simResult.delta.composite_health}</span></td>
+                    </tr>
+                    <tr>
+                      <td>Cell Status</td>
+                      <td><span className={statusClass(simResult.baseline.cell_status)}>{simResult.baseline.cell_status}</span></td>
+                      <td><span className={statusClass(simResult.simulated.cell_status)}>{simResult.simulated.cell_status}</span></td>
+                      <td>—</td>
+                    </tr>
+                    <tr>
+                      <td>Congestion Risk</td>
+                      <td>{simResult.baseline.congestion_risk} <em>({simResult.baseline.congestion_label})</em></td>
+                      <td>{simResult.simulated.congestion_risk} <em>({simResult.simulated.congestion_label})</em></td>
+                      <td><span className={congestionDeltaClass(simResult.delta.congestion_risk)}>{deltaSign(simResult.delta.congestion_risk)}{simResult.delta.congestion_risk}</span></td>
+                    </tr>
+                    <tr>
+                      <td>User Experience Index</td>
+                      <td>{simResult.baseline.uei}</td>
+                      <td>{simResult.simulated.uei}</td>
+                      <td><span className={healthDeltaClass(simResult.delta.uei)}>{deltaSign(simResult.delta.uei)}{simResult.delta.uei}</span></td>
+                    </tr>
+                    <tr>
+                      <td>Coverage Quality</td>
+                      <td>{simResult.baseline.coverage_quality}</td>
+                      <td>{simResult.simulated.coverage_quality}</td>
+                      <td><span className={healthDeltaClass(simResult.delta.coverage_quality)}>{deltaSign(simResult.delta.coverage_quality)}{simResult.delta.coverage_quality}</span></td>
+                    </tr>
+                    <tr>
+                      <td>Cell Efficiency</td>
+                      <td>{simResult.baseline.cell_efficiency}</td>
+                      <td>{simResult.simulated.cell_efficiency}</td>
+                      <td><span className={healthDeltaClass(simResult.delta.cell_efficiency)}>{deltaSign(simResult.delta.cell_efficiency)}{simResult.delta.cell_efficiency}</span></td>
+                    </tr>
+                    <tr>
+                      <td>PRB Load (%)</td>
+                      <td>{simResult.baseline.prb_load}</td>
+                      <td>{simResult.simulated.prb_load}</td>
+                      <td><span className={congestionDeltaClass(simResult.delta.prb_load)}>{deltaSign(simResult.delta.prb_load)}{simResult.delta.prb_load}</span></td>
+                    </tr>
+                    <tr>
+                      <td>Active Users</td>
+                      <td>{simResult.baseline.active_users}</td>
+                      <td>{simResult.simulated.active_users}</td>
+                      <td><span className={deltaClass(simResult.delta.active_users)}>{deltaSign(simResult.delta.active_users)}{simResult.delta.active_users}</span></td>
+                    </tr>
+                    <tr>
+                      <td>Throughput (kbps)</td>
+                      <td>{simResult.baseline.throughput_kbps.toLocaleString()}</td>
+                      <td>{simResult.simulated.throughput_kbps.toLocaleString()}</td>
+                      <td><span className={healthDeltaClass(simResult.delta.throughput_kbps)}>{deltaSign(simResult.delta.throughput_kbps)}{simResult.delta.throughput_kbps.toLocaleString()}</span></td>
+                    </tr>
+                    <tr>
+                      <td>CQI</td>
+                      <td>{simResult.baseline.cqi} <em>({simResult.baseline.cqi_modulation})</em></td>
+                      <td>{simResult.simulated.cqi} <em>({simResult.simulated.cqi_modulation})</em></td>
+                      <td><span className={healthDeltaClass(simResult.delta.cqi)}>{deltaSign(simResult.delta.cqi)}{simResult.delta.cqi}</span></td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
 
-              <div className="changes-list">
-                <h4>Expected Changes:</h4>
-                <ul>
-                  {comparison.changes.map((change, index) => (
-                    <li key={index}>{change}</li>
-                  ))}
-                </ul>
+              {/* Applied params summary */}
+              <div className="params-summary">
+                <h3>Applied Parameters</h3>
+                <div className="params-chips">
+                  <span className="chip">Tilt: {simResult.inputs.tilt_new}° ({simResult.inputs.tilt_delta > 0 ? '+' : ''}{simResult.inputs.tilt_delta}° from baseline)</span>
+                  <span className="chip">RS Power: {simResult.inputs.rs_power_delta > 0 ? '+' : ''}{simResult.inputs.rs_power_delta} dBm</span>
+                  <span className="chip">A3 Offset: {simResult.inputs.a3_offset > 0 ? '+' : ''}{simResult.inputs.a3_offset} dB</span>
+                  {simResult.reversible && (
+                    <span className="chip reversible">✓ Reversible</span>
+                  )}
+                </div>
               </div>
-
-              <button className="apply-button">
-                Apply Configuration
-              </button>
             </div>
           ) : (
             <div className="comparison-card empty">
-              <h2>Impact Analysis</h2>
+              <h2>Simulation Results</h2>
               <div className="empty-state">
-                <p>Adjust configuration parameters and click "Analyze Impact" to see the predicted results.</p>
+                <div className="empty-icon">📡</div>
+                <p>
+                  Configure the three modifiable parameters (Electrical Tilt, Reference Signal Power,
+                  A3 Handover Offset) and click <strong>Run Digital Twin Simulation</strong> to preview
+                  the predicted KPI impact before applying any change to the live network.
+                </p>
+                <div className="empty-params-guide">
+                  <div className="guide-item">
+                    <strong>Electrical Tilt</strong> — Most impactful; controls beam focus and coverage area
+                  </div>
+                  <div className="guide-item">
+                    <strong>RS Power Offset</strong> — Directly scales RSRP, CQI, and throughput
+                  </div>
+                  <div className="guide-item">
+                    <strong>A3 Handover Offset</strong> — Indirectly controls PRB load via traffic offload
+                  </div>
+                </div>
               </div>
             </div>
           )}
         </div>
+
+        {/* ── Engineering Rules & Side Effects (full width) ─────── */}
+        {simResult && simResult.warnings.length > 0 && (
+          <div className="engineering-rules-card">
+            <h2>Engineering Rules &amp; Side Effects</h2>
+            <ul className="warnings-list">
+              {simResult.warnings.map((w, i) => (
+                <li key={i} className={`warning-item severity-${w.severity}`}>
+                  <span className="warning-icon">{SEVERITY_ICON[w.severity]}</span>
+                  <div className="warning-text">
+                    <span className="warning-rule">[{w.rule.replace(/_/g, ' ')}]</span>
+                    {' '}{w.message}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   );
