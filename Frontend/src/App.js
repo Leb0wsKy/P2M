@@ -21,6 +21,7 @@ function App() {
   const [timeseries, setTimeseries] = useState([]);
   const [frequencyDist, setFrequencyDist] = useState([]);
   const [cellLocations, setCellLocations] = useState([]);
+  const [cellKpis, setCellKpis] = useState({});
   const [loading, setLoading] = useState(true);
   const [availableDates, setAvailableDates] = useState([]);
   const [currentDate, setCurrentDate] = useState('');
@@ -45,14 +46,16 @@ function App() {
 
   const fetchInitialData = async () => {
     try {
-      const [kpiRes, cellRes, datesRes] = await Promise.all([
+      const [kpiRes, cellRes, datesRes, cellKpisRes] = await Promise.all([
         axios.get(`${API_URL}/kpis`),
         axios.get(`${API_URL}/cell-locations`),
-        axios.get(`${API_URL}/timeseries/dates`)
+        axios.get(`${API_URL}/timeseries/dates`),
+        axios.get(`${API_URL}/cell-kpis`),
       ]);
 
       setKpis(kpiRes.data);
       setCellLocations(cellRes.data);
+      setCellKpis(cellKpisRes.data || {});
       
       const dates = datesRes.data;
       setAvailableDates(dates);
@@ -133,6 +136,7 @@ function App() {
           loading={loading}
           kpis={kpis}
           cellLocations={cellLocations}
+          cellKpis={cellKpis}
           hourlyData={hourlyData}
           currentDate={currentDate}
           availableDates={availableDates}
@@ -148,7 +152,7 @@ function App() {
   );
 };
 
-const DashboardLayout = ({ loading, kpis, cellLocations, hourlyData, currentDate, availableDates, onPrevDate, onNextDate, frequencyDist, freqDate, onPrevFreqDate, onNextFreqDate }) => {
+const DashboardLayout = ({ loading, kpis, cellLocations, cellKpis, hourlyData, currentDate, availableDates, onPrevDate, onNextDate, frequencyDist, freqDate, onPrevFreqDate, onNextFreqDate }) => {
   return (
     <div className="app">
       <header className="header">
@@ -165,6 +169,7 @@ const DashboardLayout = ({ loading, kpis, cellLocations, hourlyData, currentDate
             loading={loading}
             kpis={kpis}
             cellLocations={cellLocations}
+            cellKpis={cellKpis}
             hourlyData={hourlyData}
             currentDate={currentDate}
             availableDates={availableDates}
@@ -179,6 +184,7 @@ const DashboardLayout = ({ loading, kpis, cellLocations, hourlyData, currentDate
             loading={loading}
             kpis={kpis}
             cellLocations={cellLocations}
+            cellKpis={cellKpis}
             hourlyData={hourlyData}
             currentDate={currentDate}
             availableDates={availableDates}
@@ -199,7 +205,7 @@ const DashboardLayout = ({ loading, kpis, cellLocations, hourlyData, currentDate
   );
 };
 
-const Dashboard = ({ loading, kpis, cellLocations, hourlyData, currentDate, availableDates, onPrevDate, onNextDate, frequencyDist, freqDate, onPrevFreqDate, onNextFreqDate }) => {
+const Dashboard = ({ loading, kpis, cellLocations, cellKpis, hourlyData, currentDate, availableDates, onPrevDate, onNextDate, frequencyDist, freqDate, onPrevFreqDate, onNextFreqDate }) => {
   if (loading) {
     return (
       <div className="loading">
@@ -245,7 +251,7 @@ const Dashboard = ({ loading, kpis, cellLocations, hourlyData, currentDate, avai
         <section className="map-section">
           <div className="map-container">
             <h2>Network Cell Map</h2>
-            <CellMap cells={cellLocations} />
+            <CellMap cells={cellLocations} cellKpis={cellKpis} availableDates={availableDates} />
           </div>
         </section>
 

@@ -13,7 +13,7 @@ const PORT = 5000;
 app.use(cors());
 app.use(express.json());
 
-const CSV_PATH = path.join(__dirname, '..', 'Dataset', 'data_set_radio_1.csv');
+const CSV_PATH = path.join(__dirname, '..', 'Dataset', 'data_set_radio_1_clean.csv');
 
 // ── In-memory cache ────────────────────────────────────────────────────────
 let csvRows  = [];  // all parsed CSV rows
@@ -164,12 +164,12 @@ function computeAllCellKpis() {
 
   const result = {};
   for (const [cellName, rows] of Object.entries(groups)) {
-    const avgPrb      = avgField(rows, 'ft_physical_resource_blocks_load_dl');
-    const avgUsers    = avgField(rows, 'l_traffic_activeuser_dl_avg');
+    const avgPrb      = avgField(rows, 'prb_utilization');
+    const avgUsers    = avgField(rows, 'active_users');
     const avgThrput   = avgField(rows, THRPUT_COL);
-    const avgCqi      = avgField(rows, 'ft_4g_lte_average_reported_cqi');
-    const avgTa       = avgField(rows, 'ot_average_ta');
-    const avgRefPwr   = avgField(rows, 'referencesignalpwr');
+    const avgCqi      = avgField(rows, 'cqi');
+    const avgTa       = avgField(rows, 'timing_advance');
+    const avgRefPwr   = avgField(rows, 'ref_signal_power_dbm');
 
     const congestion = congestionRiskScore(avgPrb, avgUsers);
     const uei        = userExperienceIndex(avgCqi, avgThrput);
@@ -196,10 +196,12 @@ function computeAllCellKpis() {
 // ── Helpers ────────────────────────────────────────────────────────────────
 const num = (v) => parseFloat(v) || 0;
 
-const THRPUT_COL = 'ft_ave_4g_lte_dl_user_thrput_without_last_tti_all___kbps__kbit_';
+const THRPUT_COL = 'throughput_kbps';
 
 function avgField(rows, field) {
-  return rows.reduce((s, r) => s + num(r[field]), 0) / rows.length;
+  const valid = rows.filter(r => r[field] !== '' && r[field] != null);
+  if (!valid.length) return 0;
+  return valid.reduce((s, r) => s + parseFloat(r[field]), 0) / valid.length;
 }
 
 function computeState(avgThroughput, avgActiveUsers, avgPrb) {
@@ -217,10 +219,10 @@ app.get('/api/kpis', (_req, res) => {
   let sumPrb = 0, sumThrput = 0, sumUsers = 0, sumCqi = 0;
 
   for (const r of csvRows) {
-    sumPrb    += num(r.ft_physical_resource_blocks_load_dl);
+    sumPrb    += num(r.prb_utilization);
     sumThrput += num(r[THRPUT_COL]);
-    sumUsers  += num(r.l_traffic_activeuser_dl_avg);
-    sumCqi    += num(r.ft_4g_lte_average_reported_cqi);
+    sumUsers  += num(r.active_users);
+    sumCqi    += num(r.cqi);
   }
 
   const avgThroughput = sumThrput / n;
@@ -228,7 +230,7 @@ app.get('/api/kpis', (_req, res) => {
 
   // Rough total traffic: sum of (throughput × active_users × 1 h) in kbits → convert to KB
   const totalTrafficKB = csvRows.reduce((s, r) => {
-    return s + num(r[THRPUT_COL]) * num(r.l_traffic_activeuser_dl_avg) * 3600;
+    return s + num(r[THRPUT_COL]) * num(r.active_users) * 3600;
   }, 0) / 1024;
 
   res.json({
@@ -256,16 +258,16 @@ app.get('/api/cell-locations', (_req, res) => {
     const first = rows[0];
 
     const avgThroughput  = avgField(rows, THRPUT_COL);
-    const avgActiveUsers = avgField(rows, 'l_traffic_activeuser_dl_avg');
-    const avgPrb         = avgField(rows, 'ft_physical_resource_blocks_load_dl');
-    const avgCqi         = avgField(rows, 'ft_4g_lte_average_reported_cqi');
-    const avgSignalPower = avgField(rows, 'referencesignalpwr');
+    const avgActiveUsers = avgField(rows, 'active_users');
+    const avgPrb         = avgField(rows, 'prb_utilization');
+    const avgCqi         = avgField(rows, 'cqi');
+    const avgSignalPower = avgField(rows, 'ref_signal_power_dbm');
 
     const cell = {
       cell_name:       cellName,
       enodeb_name:     first.enodeb_name,
-      latitude:        num(first.latitude_sector),
-      longitude:       num(first.longitude_sector),
+      latitude:        num(first.latitude),
+      longitude:       num(first.longitude),
       azimuth:         num(first.azimuth),
       frequency_band:  first.frequency_band,
       state:           mapKpiStatus(cellKpis[cellName]?.kpi_cell_status) || computeState(avgThroughput, avgActiveUsers, avgPrb),
@@ -316,8 +318,8 @@ app.get('/api/timeseries/hourly', (req, res) => {
     .map(([time, rows]) => ({
       time,
       avg_throughput:  Math.round(avgField(rows, THRPUT_COL)),
-      avg_active_users: Math.round(avgField(rows, 'l_traffic_activeuser_dl_avg') * 10) / 10,
-      avg_cqi:          Math.round(avgField(rows, 'ft_4g_lte_average_reported_cqi') * 10) / 10,
+      avg_active_users: Math.round(avgField(rows, 'active_users') * 10) / 10,
+      avg_cqi:          Math.round(avgField(rows, 'cqi') * 10) / 10,
     }));
 
   res.json(result);
@@ -334,7 +336,7 @@ app.get('/api/frequency-distribution', (req, res) => {
   for (const r of rows) {
     const band = r.frequency_band;
     if (!bandMap[band]) bandMap[band] = { sum: 0, count: 0, cells: new Set() };
-    bandMap[band].sum   += num(r.l_traffic_activeuser_dl_avg);
+    bandMap[band].sum   += num(r.active_users);
     bandMap[band].count += 1;
     bandMap[band].cells.add(r.cell_name);
   }
@@ -379,8 +381,8 @@ app.get('/api/alerts', (_req, res) => {
 
   for (const [cellName, rows] of Object.entries(groups)) {
     const avgThroughput  = avgField(rows, THRPUT_COL);
-    const avgPrb         = avgField(rows, 'ft_physical_resource_blocks_load_dl');
-    const avgActiveUsers = avgField(rows, 'l_traffic_activeuser_dl_avg');
+    const avgPrb         = avgField(rows, 'prb_utilization');
+    const avgActiveUsers = avgField(rows, 'active_users');
 
     if (avgPrb > 90) {
       alerts.push({ id: id++, severity: 'critical', cell_name: cellName,
@@ -446,6 +448,114 @@ app.post('/api/chat', (req, res) => {
 
   proxyReq.write(body);
   proxyReq.end();
+});
+
+// ── GET /api/inventory/cells ──────────────────────────────────────────────
+// Static cell inventory: one record per cell (no KPI aggregation).
+// Use this for the map base layer and cell management table.
+app.get('/api/inventory/cells', (_req, res) => {
+  if (!csvRows.length) return res.json([]);
+  const seen = new Set();
+  const cells = [];
+  for (const r of csvRows) {
+    if (seen.has(r.cell_name)) continue;
+    seen.add(r.cell_name);
+    cells.push({
+      cell_name:      r.cell_name,
+      enodeb_name:    r.enodeb_name,
+      latitude:       num(r.latitude),
+      longitude:      num(r.longitude),
+      azimuth:        num(r.azimuth),
+      frequency_band: r.frequency_band,
+      cell_fdd_tdd:   r.cell_mode,
+      local_cell_id:  r.localcell_id,
+    });
+  }
+  res.json(cells);
+});
+
+// ── GET /api/inventory/sites ──────────────────────────────────────────────
+// Static site inventory: one record per eNodeB.
+app.get('/api/inventory/sites', (_req, res) => {
+  if (!csvRows.length) return res.json([]);
+  const siteMap = {};
+  for (const r of csvRows) {
+    const site = r.enodeb_name;
+    if (!siteMap[site]) {
+      siteMap[site] = {
+        enodeb_name: site,
+        latitude:    num(r.latitude),
+        longitude:   num(r.longitude),
+        cells:       new Set(),
+        bands:       new Set(),
+      };
+    }
+    siteMap[site].cells.add(r.cell_name);
+    siteMap[site].bands.add(r.frequency_band);
+  }
+  const sites = Object.values(siteMap).map(s => ({
+    enodeb_name: s.enodeb_name,
+    latitude:    s.latitude,
+    longitude:   s.longitude,
+    cell_count:  s.cells.size,
+    bands:       [...s.bands].sort((a, b) => Number(a) - Number(b)),
+    cell_names:  [...s.cells],
+  }));
+  res.json(sites);
+});
+
+// ── GET /api/map/snapshot?date=DD-MM-YYYY[&hour=HH:MM] ───────────────────
+// Per-cell KPI snapshot for a specific date (+ optional hour).
+// Returns { cellName: { kpi_*, avg_prb, avg_users, avg_throughput, avg_cqi } }
+// Used by the map to color sectors dynamically by date/hour.
+app.get('/api/map/snapshot', (req, res) => {
+  const { date, hour } = req.query;
+  if (!date) return res.status(400).json({ error: 'date query parameter required' });
+
+  const filtered = csvRows.filter(r =>
+    hour ? r.date === `${date} ${hour}` : r.date.startsWith(date)
+  );
+  if (!filtered.length) return res.json({});
+
+  const groups = {};
+  for (const r of filtered) {
+    if (!groups[r.cell_name]) groups[r.cell_name] = [];
+    groups[r.cell_name].push(r);
+  }
+
+  const snapshot = {};
+  for (const [cellName, rows] of Object.entries(groups)) {
+    const avgPrb    = avgField(rows, 'prb_utilization');
+    const avgUsers  = avgField(rows, 'active_users');
+    const avgThrput = avgField(rows, THRPUT_COL);
+    const avgCqi    = avgField(rows, 'cqi');
+    const avgTa     = avgField(rows, 'timing_advance');
+    const avgRefPwr = avgField(rows, 'ref_signal_power_dbm');
+
+    const congestion = congestionRiskScore(avgPrb, avgUsers);
+    const uei        = userExperienceIndex(avgCqi, avgThrput);
+    const coverage   = coverageQualityKpi(avgRefPwr, avgTa);
+    const efficiency = cellEfficiencyScore(avgThrput, avgPrb);
+    const health     = compositeHealth(congestion, uei, coverage, efficiency);
+
+    snapshot[cellName] = {
+      kpi_congestion_risk:   Math.round(congestion  * 100) / 100,
+      kpi_congestion_label:  congestionLabel(congestion),
+      kpi_uei:               Math.round(uei         * 100) / 100,
+      kpi_cqi_modulation:    cqiModulationClass(avgCqi),
+      kpi_ta_distance_m:     Math.round(taToDistanceM(avgTa) * 100) / 100,
+      kpi_ta_zone:           taZone(avgTa),
+      kpi_coverage_quality:  Math.round(coverage    * 100) / 100,
+      kpi_cell_efficiency:   Math.round(efficiency  * 100) / 100,
+      kpi_composite_health:  Math.round(health      * 100) / 100,
+      kpi_cell_status:       cellStatus(health),
+      avg_prb:               Math.round(avgPrb      * 10)  / 10,
+      avg_users:             Math.round(avgUsers     * 10)  / 10,
+      avg_throughput:        Math.round(avgThrput),
+      avg_cqi:               Math.round(avgCqi       * 10)  / 10,
+    };
+  }
+  res.json(snapshot);
 });
 
 // ── Startup ────────────────────────────────────────────────────────────────

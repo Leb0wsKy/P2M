@@ -69,11 +69,20 @@
   border: 2px solid #000000;
   border-radius: 8px;
   padding: 0;
+  max-height: 70vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .leaflet-popup-content {
   margin: 0;
-  min-width: 240px;
+  min-width: 260px;
+  max-width: 320px;
+  max-height: 70vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 
 .cell-popup {
@@ -188,6 +197,24 @@
   margin-bottom: 0.45rem;
 }
 
+.kpi-bar-row--active {
+  background: #fff8ee;
+  border-left: 3px solid #ff8800;
+  border-radius: 0 4px 4px 0;
+  padding: 0.15rem 0.35rem;
+  margin-left: -0.35rem;
+}
+
+.kpi-bar-active-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: #ff8800;
+  border-radius: 50%;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
 .kpi-bar-header {
   display: flex;
   justify-content: space-between;
@@ -296,3 +323,340 @@
 .leaflet-control-zoom a:last-child {
   border-bottom: none !important;
 }
+
+/* ── Toolbar ──────────────────────────────────────────────────────────── */
+.map-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  background: rgba(255, 255, 255, 0.97);
+  border-bottom: 2px solid #000000;
+  border-radius: 8px 8px 0 0;
+  z-index: 1001;
+  position: relative;
+}
+
+.map-control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.map-control-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #555555;
+}
+
+.map-control-select {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #000000;
+  background: #f5f5f5;
+  border: 1.5px solid #000000;
+  border-radius: 4px;
+  padding: 0.2rem 0.4rem;
+  cursor: pointer;
+  outline: none;
+}
+
+.map-control-select:focus {
+  border-color: #ff8800;
+}
+
+/* ── Layer toggles ────────────────────────────────────────────────────── */
+.layer-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.layer-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #000000;
+  cursor: pointer;
+  user-select: none;
+}
+
+.layer-toggle input {
+  accent-color: #ff8800;
+  cursor: pointer;
+}
+
+/* ── Critical panel toggle button ─────────────────────────────────────── */
+.panel-toggle-btn {
+  margin-left: auto;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: #dc2626;
+  color: #ffffff;
+  border: 2px solid #000000;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.panel-toggle-btn:hover {
+  background: #000000;
+}
+
+/* ── Snapshot loading indicator ───────────────────────────────────────── */
+.snapshot-loading {
+  font-size: 0.72rem;
+  font-style: italic;
+  color: #888888;
+  animation: pulse 1s infinite alternate;
+}
+
+@keyframes pulse {
+  from { opacity: 0.4; }
+  to   { opacity: 1;   }
+}
+
+/* ── Map wrapper: accommodate toolbar above map ───────────────────────── */
+.map-wrapper {
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid #000000;
+}
+
+.map-wrapper .leaflet-container {
+  flex: 1;
+  min-height: 460px;
+}
+
+/* ── Gradient legend ──────────────────────────────────────────────────── */
+.map-legend {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  background: rgba(255, 255, 255, 0.97);
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  z-index: 1000;
+  border: 2px solid #000000;
+  min-width: 160px;
+}
+
+.legend-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #000000;
+  margin-bottom: 0.5rem;
+}
+
+.legend-gradient-bar {
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid #cccccc;
+  margin-bottom: 0.3rem;
+}
+
+.legend-gradient-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #555555;
+}
+
+/* ── KPI tier badge (LOW / MED / HIGH) ────────────────────────────────── */
+.kpi-tier-badge {
+  color: #ffffff;
+  font-size: 0.6rem;
+  font-weight: 800;
+  padding: 0.1rem 0.35rem;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin: 0 0.3rem;
+}
+
+/* ── Popup recommendation ─────────────────────────────────────────────── */
+.popup-recommendation {
+  margin-top: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  background: #fff8ee;
+  border-left: 3px solid #ff8800;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #333333;
+  border-radius: 0 4px 4px 0;
+  line-height: 1.4;
+}
+
+/* ── Site popup ───────────────────────────────────────────────────────── */
+.site-popup h3 {
+  border-bottom-color: #3b82f6;
+}
+
+.site-cells-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+}
+
+.site-cell-chip {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.15rem 0.45rem;
+  border: 2px solid #888888;
+  border-radius: 999px;
+  color: #000000;
+  background: #f5f5f5;
+}
+
+/* ── Critical cells side panel ────────────────────────────────────────── */
+.critical-panel {
+  position: absolute;
+  top: 68px;
+  right: 12px;
+  width: 260px;
+  max-height: 380px;
+  overflow-y: auto;
+  background: rgba(255, 255, 255, 0.97);
+  border: 2px solid #000000;
+  border-radius: 8px;
+  padding: 0.75rem;
+  z-index: 1000;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
+.critical-panel h4 {
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #dc2626;
+  margin: 0 0 0.6rem 0;
+  border-bottom: 2px solid #dc2626;
+  padding-bottom: 0.4rem;
+}
+
+.critical-row {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #e5e5e5;
+}
+
+.critical-row:last-child {
+  border-bottom: none;
+}
+
+.critical-cell-name {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #000000;
+  margin-bottom: 0.2rem;
+}
+
+.critical-kpi-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.2rem;
+}
+
+.critical-health {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.critical-congestion-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #888888;
+}
+
+.critical-rec {
+  font-size: 0.7rem;
+  color: #555555;
+  line-height: 1.35;
+  font-style: italic;
+}
+
+.panel-empty {
+  font-size: 0.75rem;
+  color: #888888;
+  font-style: italic;
+}
+
+/* ── Sector popup: per-cell rows ──────────────────────────────────────── */
+.sector-cell-row {
+  border-top: 1px solid #e5e5e5;
+  padding-top: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.sector-cell-row:first-child {
+  border-top: none;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.sector-cell-header {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.3rem;
+}
+
+.sector-cell-name {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #000000;
+  flex: 1;
+}
+
+.sector-cell-band {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #888888;
+  background: #f0f0f0;
+  border-radius: 999px;
+  padding: 0.1rem 0.4rem;
+}
+
+.sector-cell-health {
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.sector-cell-bars {
+  margin-bottom: 0.3rem;
+}
+
+/* Small manage button for use inside sector cells ──────────────────────── */
+.manage-button-small {
+  display: inline-block;
+  margin-top: 0.25rem;
+  padding: 0.3rem 0.6rem;
+  background: #ff8800;
+  color: #ffffff;
+  text-decoration: none;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1.5px solid #000000;
+  transition: background 0.15s;
+}
+
+.manage-button-small:hover {
+  background: #000000;
+}
+
+
