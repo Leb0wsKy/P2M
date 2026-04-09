@@ -16,8 +16,9 @@ app.use(express.json());
 const CSV_PATH = path.join(__dirname, '..', 'Dataset', 'data_set_radio_1.csv');
 
 // ── In-memory cache ────────────────────────────────────────────────────────
-let csvRows  = [];  // all parsed CSV rows
-let cellKpis = {};  // { cellName: { kpi_* } } – populated once at startup
+let csvRows   = [];  // all parsed CSV rows
+let cellKpis  = {};  // { cellName: { kpi_* } } – populated once at startup
+let cellIndex = {};  // { cellName: [ { ts, row }, … ] } sorted asc by ts – for fallback lookups
 
 // ── CSV loader ─────────────────────────────────────────────────────────────
 function loadCSV() {
@@ -198,6 +199,14 @@ const num = (v) => parseFloat(v) || 0;
 
 const THRPUT_COL = 'ft_ave_4g_lte_dl_user_thrput_without_last_tti_all___kbps__kbit_';
 
+// Parse "DD-MM-YYYY HH:MM" → UTC timestamp (ms) for chronological comparison
+function parseDT(dt) {
+  const [datePart, timePart = '00:00'] = dt.trim().split(' ');
+  const [dd, mm, yyyy] = datePart.split('-');
+  const [hh, min] = timePart.split(':');
+  return Date.UTC(+yyyy, +mm - 1, +dd, +hh, +min);
+}
+
 function avgField(rows, field) {
   return rows.reduce((s, r) => s + num(r[field]), 0) / rows.length;
 }
@@ -350,6 +359,64 @@ app.get('/api/frequency-distribution', (req, res) => {
   res.json(result);
 });
 
+// ── GET /api/map/datetimes ─────────────────────────────────────────────────
+// All unique "DD-MM-YYYY HH:MM" datetime strings in the dataset, sorted.
+app.get('/api/map/datetimes', (_req, res) => {
+  const set = new Set();
+  for (const r of csvRows) set.add(r.date.trim());
+  res.json([...set].sort());
+});
+
+// ── GET /api/map/kpis?datetime=DD-MM-YYYY HH:MM ───────────────────────────
+// Per-cell KPIs for the selected snapshot.
+// For cells with no data at the exact datetime, falls back to the closest
+// earlier row for that cell (most recent data before the selected time).
+app.get('/api/map/kpis', (req, res) => {
+  const { datetime } = req.query;
+  if (!datetime) return res.status(400).json({ error: 'datetime query parameter required' });
+
+  const selectedTs = parseDT(datetime);
+
+  const result = {};
+  for (const [cellName, entries] of Object.entries(cellIndex)) {
+    // Binary-search for the last entry with ts ≤ selectedTs
+    let lo = 0, hi = entries.length - 1, chosen = null;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (entries[mid].ts <= selectedTs) { chosen = entries[mid].row; lo = mid + 1; }
+      else hi = mid - 1;
+    }
+    if (!chosen) continue; // all rows are after selected time – skip
+
+    const prb    = num(chosen.ft_physical_resource_blocks_load_dl);
+    const users  = num(chosen.l_traffic_activeuser_dl_avg);
+    const thrput = num(chosen[THRPUT_COL]);
+    const cqi    = num(chosen.ft_4g_lte_average_reported_cqi);
+    const ta     = num(chosen.ot_average_ta);
+    const refPwr = num(chosen.referencesignalpwr);
+
+    const congestion = congestionRiskScore(prb, users);
+    const uei        = userExperienceIndex(cqi, thrput);
+    const coverage   = coverageQualityKpi(refPwr, ta);
+    const efficiency = cellEfficiencyScore(thrput, prb);
+    const health     = compositeHealth(congestion, uei, coverage, efficiency);
+
+    result[cellName] = {
+      kpi_congestion_risk:  Math.round(congestion  * 100) / 100,
+      kpi_congestion_label: congestionLabel(congestion),
+      kpi_uei:              Math.round(uei         * 100) / 100,
+      kpi_cqi_modulation:   cqiModulationClass(cqi),
+      kpi_ta_distance_m:    Math.round(taToDistanceM(ta) * 100) / 100,
+      kpi_ta_zone:          taZone(ta),
+      kpi_coverage_quality: Math.round(coverage    * 100) / 100,
+      kpi_cell_efficiency:  Math.round(efficiency  * 100) / 100,
+      kpi_composite_health: Math.round(health      * 100) / 100,
+      kpi_cell_status:      cellStatus(health),
+    };
+  }
+  res.json(result);
+});
+
 // ── GET /api/cell-kpis  (all cells) ───────────────────────────────────────
 app.get('/api/cell-kpis', (_req, res) => {
   res.json(cellKpis);
@@ -457,6 +524,17 @@ async function start() {
   console.log('Computing KPIs…');
   cellKpis = computeAllCellKpis();
   console.log(`KPIs computed for ${Object.keys(cellKpis).length} cells.`);
+
+  // Build per-cell time-sorted index for snapshot fallback lookups
+  for (const r of csvRows) {
+    const ts = parseDT(r.date);
+    if (!cellIndex[r.cell_name]) cellIndex[r.cell_name] = [];
+    cellIndex[r.cell_name].push({ ts, row: r });
+  }
+  for (const entries of Object.values(cellIndex)) {
+    entries.sort((a, b) => a.ts - b.ts);
+  }
+  console.log(`Cell index built for ${Object.keys(cellIndex).length} cells.`);
 
   app.listen(PORT, () => {
     console.log(`Server ready → http://localhost:${PORT}`);

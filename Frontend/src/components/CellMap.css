@@ -1,8 +1,14 @@
+.cellmap-root {
+  width: 100%;
+  border-radius: 8px;
+  overflow: visible;
+}
+
 .map-wrapper {
   position: relative;
   width: 100%;
   height: 500px;
-  border-radius: 8px;
+  border-radius: 0 0 8px 8px;
   overflow: hidden;
 }
 
@@ -11,6 +17,55 @@
   font-family: inherit;
   height: 100%;
   width: 100%;
+}
+
+/* Date / time selector bar */
+.map-datetime-selector {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem;
+  background: #1a1a2e;
+  border-bottom: 1px solid #2a2a4a;
+  z-index: 1001;
+  flex-shrink: 0;
+}
+
+.map-selector-group {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.map-selector-group label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #a0aec0;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.map-selector-group select {
+  background: #2d2d4e;
+  color: #e2e8f0;
+  border: 1px solid #4a4a7a;
+  border-radius: 4px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+  outline: none;
+}
+
+.map-selector-group select:focus {
+  border-color: #7c7cf0;
+}
+
+.map-selector-loading {
+  font-size: 0.78rem;
+  color: #7c7cf0;
+  margin-left: auto;
+  font-style: italic;
 }
 
 /* Legend */

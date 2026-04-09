@@ -10,6 +10,7 @@ import FrequencyChart from './components/FrequencyChart';
 import CellMap from './components/CellMap';
 import CellManagement from './pages/CellManagement';
 import CellsAnalysis from './pages/CellsAnalysis';
+
 import RushHour from './pages/RushHour';
 import Alerts from './pages/Alerts';
 import Landing from './pages/Landing';

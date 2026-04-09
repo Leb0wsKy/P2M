@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, Polygon, Popup, Tooltip } from 'react-leaflet';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
@@ -8,21 +8,52 @@ import './CellMap.css';
 const API_URL = 'http://localhost:5000/api';
 
 const CellMap = ({ cells }) => {
-  // { [cellName]: kpiObject } – populated once on mount
-  const [allKpis, setAllKpis] = useState({});
-  const [kpisLoading, setKpisLoading] = useState(true);
+  const [snapshotKpis, setSnapshotKpis] = useState({});
+  const [kpisLoading, setKpisLoading] = useState(false);
+  const [availableDatetimes, setAvailableDatetimes] = useState([]);
+  const [selectedDate, setSelectedDate] = useState('');
+  const [selectedTime, setSelectedTime] = useState('');
 
+  // Derived: unique dates and times for the selected date
+  const uniqueDates = useMemo(
+    () => [...new Set(availableDatetimes.map((dt) => dt.split(' ')[0]))],
+    [availableDatetimes]
+  );
+  const timesForDate = useMemo(
+    () =>
+      availableDatetimes
+        .filter((dt) => dt.startsWith(selectedDate))
+        .map((dt) => dt.split(' ')[1])
+        .sort(),
+    [availableDatetimes, selectedDate]
+  );
+
+  // Load available datetimes on mount and set first as default
   useEffect(() => {
-    axios.get(`${API_URL}/cell-kpis`)
+    axios.get(`${API_URL}/map/datetimes`)
       .then((res) => {
-        // res.data is { cellName: { kpi_composite_health, … }, … }
-        if (res.data && !res.data.error) {
-          setAllKpis(res.data);
+        setAvailableDatetimes(res.data);
+        if (res.data.length > 0) {
+          const [date, time] = res.data[0].split(' ');
+          setSelectedDate(date);
+          setSelectedTime(time);
         }
       })
-      .catch(() => { /* KPIs unavailable – bars will show N/A */ })
-      .finally(() => setKpisLoading(false));
+      .catch(() => {});
   }, []);
+
+  // Fetch KPIs whenever selected datetime changes
+  useEffect(() => {
+    if (!selectedDate || !selectedTime) return;
+    const datetime = `${selectedDate} ${selectedTime}`;
+    setKpisLoading(true);
+    axios.get(`${API_URL}/map/kpis`, { params: { datetime } })
+      .then((res) => {
+        if (res.data && !res.data.error) setSnapshotKpis(res.data);
+      })
+      .catch(() => {})
+      .finally(() => setKpisLoading(false));
+  }, [selectedDate, selectedTime]);
 
   // Calculate center of all cells
   const getCenter = () => {
@@ -38,28 +69,49 @@ const CellMap = ({ cells }) => {
   };
 
   // Create a sector polygon for cell coverage
-  const createSectorPolygon = (lat, lng, azimuth, radius = 0.01) => {
-    const points = [[lat, lng]]; // Start at center
-    const beamWidth = 65; // degrees - typical horizontal beamwidth for LTE sector antenna
-    const startAngle = azimuth - beamWidth / 2;
-    const endAngle = azimuth + beamWidth / 2;
-    
-    // Create arc points
-    for (let angle = startAngle; angle <= endAngle; angle += 3) {
-      // Convert azimuth (0° = North, clockwise) to mathematical coordinates
-      // Azimuth: 0° = North, 90° = East, 180° = South, 270° = West
-      const radian = ((90 - angle) * Math.PI) / 180;
-      
-      // Calculate latitude and longitude offsets
-      const latOffset = radius * Math.sin(radian);
-      const lngOffset = radius * Math.cos(radian) / Math.cos(lat * Math.PI / 180);
-      
-      const pointLat = lat + latOffset;
-      const pointLng = lng + lngOffset;
-      points.push([pointLat, pointLng]);
+  // Returns HPBW in degrees based on LTE frequency band
+  const beamwidthForBand = (band) => {
+    const highBands = [7, 38, 40, 41];
+    return highBands.includes(Number(band)) ? 60 : 65;
+  };
+
+  // Returns the centre downlink frequency (MHz) for a given LTE band number.
+  const freqForBand = (band) => {
+    const map = { 20: 800, 8: 900, 3: 1800, 1: 2100, 7: 2600, 38: 2600, 40: 2300, 41: 2500 };
+    return map[Number(band)] || 1800; // default to 1800 MHz (band 3 reference)
+  };
+
+  // Create a sector polygon.
+  // Radius is derived from TA distance (kpi_ta_distance_m / 111000 degrees),
+  // then corrected for frequency: lower bands propagate farther at equal path loss.
+  // Correction: r_corrected = r_TA × (f_ref / f_band)^0.5  (ref = 1800 MHz)
+  // Beamwidth is derived from the frequency band (65° or 60°).
+  const createSectorPolygon = (lat, lng, azimuth, band, taDistanceM) => {
+    const MIN_R     = 0.003;  // ~330 m minimum
+    const MAX_R     = 0.025;  // ~2.8 km maximum
+    const DEFAULT_R = 0.008;  // fallback when TA not yet available
+    const REF_FREQ  = 1800;   // reference frequency (band 3, MHz)
+
+    let radiusDeg = DEFAULT_R;
+    if (taDistanceM && taDistanceM > 0) {
+      const taRadius    = taDistanceM / 111000;
+      const freqScale   = Math.sqrt(REF_FREQ / freqForBand(band));
+      radiusDeg = Math.min(MAX_R, Math.max(MIN_R, taRadius * freqScale));
     }
-    
-    points.push([lat, lng]); // Close the sector
+
+    const beamWidth = beamwidthForBand(band);
+    const points = [[lat, lng]];
+    const startAngle = azimuth - beamWidth / 2;
+    const endAngle   = azimuth + beamWidth / 2;
+
+    for (let angle = startAngle; angle <= endAngle; angle += 3) {
+      const radian = ((90 - angle) * Math.PI) / 180;
+      const latOffset = radiusDeg * Math.sin(radian);
+      const lngOffset = radiusDeg * Math.cos(radian) / Math.cos(lat * Math.PI / 180);
+      points.push([lat + latOffset, lng + lngOffset]);
+    }
+
+    points.push([lat, lng]); // close sector
     return points;
   };
 
@@ -82,6 +134,15 @@ const CellMap = ({ cells }) => {
       case 'warning': return 'Warning';
       case 'poor':    return 'Poor';
       default:        return 'Unknown';
+    }
+  };
+
+  const mapKpiStatus = (status) => {
+    switch ((status || '').toLowerCase()) {
+      case 'good':  return 'good';
+      case 'watch': return 'warning';
+      case 'alert': return 'poor';
+      default:      return null;
     }
   };
 
@@ -129,13 +190,50 @@ const CellMap = ({ cells }) => {
   };
 
   return (
-    <div className="map-wrapper">
-      <MapContainer 
-        center={getCenter()} 
-        zoom={12} 
-        style={{ height: '100%', width: '100%' }}
-        zoomControl={true}
-      >
+    <div className="cellmap-root">
+      {/* Date / Time selector – outside map-wrapper so overflow:hidden doesn't clip the dropdown */}
+      <div className="map-datetime-selector">
+        <div className="map-selector-group">
+          <label htmlFor="map-date-select">Date</label>
+          <select
+            id="map-date-select"
+            value={selectedDate}
+            onChange={(e) => {
+              const newDate = e.target.value;
+              setSelectedDate(newDate);
+              const firstTime = availableDatetimes
+                .find((dt) => dt.startsWith(newDate))
+                ?.split(' ')[1] || '';
+              setSelectedTime(firstTime);
+            }}
+          >
+            {uniqueDates.map((d) => (
+              <option key={d} value={d}>{d}</option>
+            ))}
+          </select>
+        </div>
+        <div className="map-selector-group">
+          <label htmlFor="map-time-select">Time</label>
+          <select
+            id="map-time-select"
+            value={selectedTime}
+            onChange={(e) => setSelectedTime(e.target.value)}
+          >
+            {timesForDate.map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
+        </div>
+        {kpisLoading && <span className="map-selector-loading">Loading KPIs…</span>}
+      </div>
+
+      <div className="map-wrapper">
+        <MapContainer 
+          center={getCenter()} 
+          zoom={12} 
+          style={{ height: '100%', width: '100%' }}
+          zoomControl={true}
+        >
         <TileLayer
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -145,11 +243,14 @@ const CellMap = ({ cells }) => {
         {cells && cells.map((cell, index) => {
           if (!cell.latitude || !cell.longitude) return null;
           
+          const taM = snapshotKpis[cell.cell_name]?.kpi_ta_distance_m ?? null;
+
           const sectorPoints = createSectorPolygon(
-            cell.latitude, 
-            cell.longitude, 
+            cell.latitude,
+            cell.longitude,
             cell.azimuth || 0,
-            0.008 // radius in degrees (approximately 800-900 meters)
+            cell.frequency_band,
+            taM
           );
           
           return (
@@ -157,7 +258,7 @@ const CellMap = ({ cells }) => {
               key={`${cell.cell_name}-${index}`}
               positions={sectorPoints}
               pathOptions={{
-                fillColor: getStateColor(cell.state),
+                fillColor: getStateColor(mapKpiStatus(snapshotKpis[cell.cell_name]?.kpi_cell_status) || cell.state),
                 fillOpacity: 0.6,
                 color: '#000000',
                 weight: 2,
@@ -175,7 +276,7 @@ const CellMap = ({ cells }) => {
                   <h3>{cell.cell_name}</h3>
 
                   {(() => {
-                    const kpis   = allKpis[cell.cell_name] ?? null;
+                    const kpis   = snapshotKpis[cell.cell_name] ?? null;
                     const health = kpis?.kpi_composite_health ?? null;
 
                     return (
@@ -273,6 +374,7 @@ const CellMap = ({ cells }) => {
           <span>Poor Performance</span>
         </div>
       </div>
+    </div>
     </div>
   );
 };
