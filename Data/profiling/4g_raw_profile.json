@@ -1,0 +1,531 @@
+{
+  "technology": "4G",
+  "input_file": "Dataset_new/Dataset/Output_ALL_4G_KPI.csv",
+  "file_size_mb": 5393.96,
+  "total_rows_read": 16063682,
+  "valid_rows": 16063681,
+  "invalid_footer_rows": 1,
+  "num_columns": 56,
+  "columns": [
+    "Time",
+    "site1_",
+    "Cell FDD TDD Indication",
+    "site2___",
+    "LocalCell Id",
+    "site3_",
+    "Integrity",
+    "FT_4G/LTE AVERAGE REPORTED CQI",
+    "FT_4G/LTE CALL SETUP SUCCESS RATE",
+    "FT_4G/LTE CONGESTED CELLS RATE",
+    "FT_4G/LTE DL TRAFFIC VOLUME (GBYTES)",
+    "FT_4G/LTE DL&UL TRAFFIC VOLUME (GBYTES)",
+    "FT_4G/LTE DROP CALL RATE",
+    "FT_4G/LTE DROP CALL RATE - VOLTE(%)",
+    "FT_4G/LTE DROP CALL RATE FOR CARRIER AGREGGATION(%)",
+    "FT_4G/LTE eRAN Drop Call Rate MAJ (without VoLTE)",
+    "FT_4G/LTE PAGING DISCARD RATE",
+    "FT_4G/LTE RADIO DOWNLINK DELAY(ms)",
+    "FT_4G/LTE UL TRAFFIC VOLUME (GBYTES)",
+    "FT_4G/LTE VOLTE TRAFFIC VOLUME (GBYTES)",
+    "FT_AVE 4G/LTE DL THRPUT (ALL) (KBITS/SEC)",
+    "FT_AVE 4G/LTE DL USER THRPUT (ALL) (KBPS)(kB/s)",
+    "FT_AVE 4G/LTE DL USER THRPUT without Last TTI(ALL) (KBPS)(kbit/s)",
+    "FT_AVE 4G/LTE UL THRPUT (ALL) (KBITS/SEC)",
+    "FT_Ave 4G/LTE UL User Thrput (ALL) (kbps)",
+    "FT_AVERAGE NB OF CA UEs RRC CONNECTED(number)",
+    "FT_AVERAGE NB OF USERS (UEs RRC CONNECTED)",
+    "FT_AVERAGE NUMBER OF UE QUEUED DL",
+    "FT_AVERAGE NUMBER OF UE QUEUED UL",
+    "FT_AVERAGE NUMBER OF UE SCHEDULED PER ACTIVE TTI DL (FDD)(number)",
+    "FT_AVERAGE NUMBER OF UE SCHEDULED PER ACTIVE TTI UL (TDD)",
+    "FT_AVERAGE NUMBER OF UE SCHEDULED PER TTI DL(number)",
+    "FT_AVERAGE NUMBER OF UE SCHEDULED PER TTI UL(number)",
+    "FT_AVERAGE NUMBER OF VOIP UESERS IN A CELL(number)",
+    "FT_CA USERS THROUGHPUT(kbit/s)",
+    "FT_CS FALLBACK SUCCESS RATE (4G SIDE ONLY)",
+    "FT_CS FALLBACK TO WCDMA RATIO",
+    "FT_ERAB SETUP SUCCESS RATE",
+    "FT_ERAB SETUP SUCCESS RATE (ALL)(%)",
+    "FT_ERAB SETUP SUCCESS RATE (init)",
+    "FT_INTER-RAT HO RATIO (LTE TO WCDMA)",
+    "FT_INTER-RAT HO SUCCESS RATE (LTE TO GSM)",
+    "FT_INTER-RAT HO SUCCESS RATE (LTE TO WCDMA)",
+    "FT_INTER-RAT HO SUCCESS RATE FOR SRVCC (LTE TO GSM)(%)",
+    "FT_INTER-RAT HO SUCCESS RATE FOR SRVCC (LTE TO WCDMA)(%)",
+    "FT_INTRA-RAT HO SUCCESS RATE(%)",
+    "FT_PHYSICAL RESOURCE BLOCKS LOAD DL(%)",
+    "FT_PHYSICAL RESOURCE BLOCKS LOAD UL",
+    "FT_RRC SUCCESS RATE",
+    "FT_S1 SUCCESS RATE",
+    "FT_UL.Interference",
+    "FT_VOLTE DEDICATED ERAB SETUP SUCCESS RATE(%)",
+    "FT_AVE 4G/LTE DL THRPUT (ALL) (MBITS/SEC)(Mbit/s)",
+    "FT_AVE 4G/LTE DL USER THRPUT without Last TTI(ALL) (MBPS)(Mbit/s)",
+    "FT_AVE 4G/LTE UL THRPUT (ALL) (MBITS/SEC)(Mbit/s)",
+    "FT_Ave 4G/LTE UL User Thrput (ALL) (mbps)(Mbit/s)"
+  ],
+  "timestamp_min": "2026-03-21 00:00:00",
+  "timestamp_max": "2026-04-20 16:00:00",
+  "unique_sites": 2823,
+  "unique_cells": 29823,
+  "unique_cell_ids": 80,
+  "missing_value_summary": {
+    "Time": {
+      "missing_count": 0,
+      "total_count": 16063681,
+      "missing_pct": 0.0
+    },
+    "site1_": {
+      "missing_count": 0,
+      "total_count": 16063681,
+      "missing_pct": 0.0
+    },
+    "Cell FDD TDD Indication": {
+      "missing_count": 0,
+      "total_count": 16063681,
+      "missing_pct": 0.0
+    },
+    "site2___": {
+      "missing_count": 0,
+      "total_count": 16063681,
+      "missing_pct": 0.0
+    },
+    "LocalCell Id": {
+      "missing_count": 0,
+      "total_count": 16063681,
+      "missing_pct": 0.0
+    },
+    "site3_": {
+      "missing_count": 0,
+      "total_count": 16063681,
+      "missing_pct": 0.0
+    },
+    "Integrity": {
+      "missing_count": 0,
+      "total_count": 16063681,
+      "missing_pct": 0.0
+    },
+    "FT_4G/LTE AVERAGE REPORTED CQI": {
+      "missing_count": 2137154,
+      "total_count": 16063681,
+      "missing_pct": 13.3
+    },
+    "FT_4G/LTE CALL SETUP SUCCESS RATE": {
+      "missing_count": 2177760,
+      "total_count": 16063681,
+      "missing_pct": 13.56
+    },
+    "FT_4G/LTE CONGESTED CELLS RATE": {
+      "missing_count": 452747,
+      "total_count": 16063681,
+      "missing_pct": 2.82
+    },
+    "FT_4G/LTE DL TRAFFIC VOLUME (GBYTES)": {
+      "missing_count": 451797,
+      "total_count": 16063681,
+      "missing_pct": 2.81
+    },
+    "FT_4G/LTE DL&UL TRAFFIC VOLUME (GBYTES)": {
+      "missing_count": 451797,
+      "total_count": 16063681,
+      "missing_pct": 2.81
+    },
+    "FT_4G/LTE DROP CALL RATE": {
+      "missing_count": 2172657,
+      "total_count": 16063681,
+      "missing_pct": 13.53
+    },
+    "FT_4G/LTE DROP CALL RATE - VOLTE(%)": {
+      "missing_count": 14244151,
+      "total_count": 16063681,
+      "missing_pct": 88.67
+    },
+    "FT_4G/LTE DROP CALL RATE FOR CARRIER AGREGGATION(%)": {
+      "missing_count": 4921372,
+      "total_count": 16063681,
+      "missing_pct": 30.64
+    },
+    "FT_4G/LTE eRAN Drop Call Rate MAJ (without VoLTE)": {
+      "missing_count": 2173625,
+      "total_count": 16063681,
+      "missing_pct": 13.53
+    },
+    "FT_4G/LTE PAGING DISCARD RATE": {
+      "missing_count": 2046743,
+      "total_count": 16063681,
+      "missing_pct": 12.74
+    },
+    "FT_4G/LTE RADIO DOWNLINK DELAY(ms)": {
+      "missing_count": 2016255,
+      "total_count": 16063681,
+      "missing_pct": 12.55
+    },
+    "FT_4G/LTE UL TRAFFIC VOLUME (GBYTES)": {
+      "missing_count": 451797,
+      "total_count": 16063681,
+      "missing_pct": 2.81
+    },
+    "FT_4G/LTE VOLTE TRAFFIC VOLUME (GBYTES)": {
+      "missing_count": 451797,
+      "total_count": 16063681,
+      "missing_pct": 2.81
+    },
+    "FT_AVE 4G/LTE DL THRPUT (ALL) (KBITS/SEC)": {
+      "missing_count": 2150696,
+      "total_count": 16063681,
+      "missing_pct": 13.39
+    },
+    "FT_AVE 4G/LTE DL USER THRPUT (ALL) (KBPS)(kB/s)": {
+      "missing_count": 2173845,
+      "total_count": 16063681,
+      "missing_pct": 13.53
+    },
+    "FT_AVE 4G/LTE DL USER THRPUT without Last TTI(ALL) (KBPS)(kbit/s)": {
+      "missing_count": 2173845,
+      "total_count": 16063681,
+      "missing_pct": 13.53
+    },
+    "FT_AVE 4G/LTE UL THRPUT (ALL) (KBITS/SEC)": {
+      "missing_count": 2152844,
+      "total_count": 16063681,
+      "missing_pct": 13.4
+    },
+    "FT_Ave 4G/LTE UL User Thrput (ALL) (kbps)": {
+      "missing_count": 2156290,
+      "total_count": 16063681,
+      "missing_pct": 13.42
+    },
+    "FT_AVERAGE NB OF CA UEs RRC CONNECTED(number)": {
+      "missing_count": 303654,
+      "total_count": 16063681,
+      "missing_pct": 1.89
+    },
+    "FT_AVERAGE NB OF USERS (UEs RRC CONNECTED)": {
+      "missing_count": 451797,
+      "total_count": 16063681,
+      "missing_pct": 2.81
+    },
+    "FT_AVERAGE NUMBER OF UE QUEUED DL": {
+      "missing_count": 452747,
+      "total_count": 16063681,
+      "missing_pct": 2.82
+    },
+    "FT_AVERAGE NUMBER OF UE QUEUED UL": {
+      "missing_count": 452747,
+      "total_count": 16063681,
+      "missing_pct": 2.82
+    },
+    "FT_AVERAGE NUMBER OF UE SCHEDULED PER ACTIVE TTI DL (FDD)(number)": {
+      "missing_count": 2004765,
+      "total_count": 16063681,
+      "missing_pct": 12.48
+    },
+    "FT_AVERAGE NUMBER OF UE SCHEDULED PER ACTIVE TTI UL (TDD)": {
+      "missing_count": 229572,
+      "total_count": 16063681,
+      "missing_pct": 1.43
+    },
+    "FT_AVERAGE NUMBER OF UE SCHEDULED PER TTI DL(number)": {
+      "missing_count": 303654,
+      "total_count": 16063681,
+      "missing_pct": 1.89
+    },
+    "FT_AVERAGE NUMBER OF UE SCHEDULED PER TTI UL(number)": {
+      "missing_count": 303654,
+      "total_count": 16063681,
+      "missing_pct": 1.89
+    },
+    "FT_AVERAGE NUMBER OF VOIP UESERS IN A CELL(number)": {
+      "missing_count": 229572,
+      "total_count": 16063681,
+      "missing_pct": 1.43
+    },
+    "FT_CA USERS THROUGHPUT(kbit/s)": {
+      "missing_count": 4970053,
+      "total_count": 16063681,
+      "missing_pct": 30.94
+    },
+    "FT_CS FALLBACK SUCCESS RATE (4G SIDE ONLY)": {
+      "missing_count": 5238889,
+      "total_count": 16063681,
+      "missing_pct": 32.61
+    },
+    "FT_CS FALLBACK TO WCDMA RATIO": {
+      "missing_count": 2168800,
+      "total_count": 16063681,
+      "missing_pct": 13.5
+    },
+    "FT_ERAB SETUP SUCCESS RATE": {
+      "missing_count": 2168551,
+      "total_count": 16063681,
+      "missing_pct": 13.5
+    },
+    "FT_ERAB SETUP SUCCESS RATE (ALL)(%)": {
+      "missing_count": 2169151,
+      "total_count": 16063681,
+      "missing_pct": 13.5
+    },
+    "FT_ERAB SETUP SUCCESS RATE (init)": {
+      "missing_count": 2169151,
+      "total_count": 16063681,
+      "missing_pct": 13.5
+    },
+    "FT_INTER-RAT HO RATIO (LTE TO WCDMA)": {
+      "missing_count": 2168800,
+      "total_count": 16063681,
+      "missing_pct": 13.5
+    },
+    "FT_INTER-RAT HO SUCCESS RATE (LTE TO GSM)": {
+      "missing_count": 16063468,
+      "total_count": 16063681,
+      "missing_pct": 100.0
+    },
+    "FT_INTER-RAT HO SUCCESS RATE (LTE TO WCDMA)": {
+      "missing_count": 16058012,
+      "total_count": 16063681,
+      "missing_pct": 99.96
+    },
+    "FT_INTER-RAT HO SUCCESS RATE FOR SRVCC (LTE TO GSM)(%)": {
+      "missing_count": 16063468,
+      "total_count": 16063681,
+      "missing_pct": 100.0
+    },
+    "FT_INTER-RAT HO SUCCESS RATE FOR SRVCC (LTE TO WCDMA)(%)": {
+      "missing_count": 16060741,
+      "total_count": 16063681,
+      "missing_pct": 99.98
+    },
+    "FT_INTRA-RAT HO SUCCESS RATE(%)": {
+      "missing_count": 2318881,
+      "total_count": 16063681,
+      "missing_pct": 14.44
+    },
+    "FT_PHYSICAL RESOURCE BLOCKS LOAD DL(%)": {
+      "missing_count": 2046767,
+      "total_count": 16063681,
+      "missing_pct": 12.74
+    },
+    "FT_PHYSICAL RESOURCE BLOCKS LOAD UL": {
+      "missing_count": 2046767,
+      "total_count": 16063681,
+      "missing_pct": 12.74
+    },
+    "FT_RRC SUCCESS RATE": {
+      "missing_count": 2176652,
+      "total_count": 16063681,
+      "missing_pct": 13.55
+    },
+    "FT_S1 SUCCESS RATE": {
+      "missing_count": 2156813,
+      "total_count": 16063681,
+      "missing_pct": 13.43
+    },
+    "FT_UL.Interference": {
+      "missing_count": 2046771,
+      "total_count": 16063681,
+      "missing_pct": 12.74
+    },
+    "FT_VOLTE DEDICATED ERAB SETUP SUCCESS RATE(%)": {
+      "missing_count": 14241305,
+      "total_count": 16063681,
+      "missing_pct": 88.66
+    },
+    "FT_AVE 4G/LTE DL THRPUT (ALL) (MBITS/SEC)(Mbit/s)": {
+      "missing_count": 2150696,
+      "total_count": 16063681,
+      "missing_pct": 13.39
+    },
+    "FT_AVE 4G/LTE DL USER THRPUT without Last TTI(ALL) (MBPS)(Mbit/s)": {
+      "missing_count": 2173845,
+      "total_count": 16063681,
+      "missing_pct": 13.53
+    },
+    "FT_AVE 4G/LTE UL THRPUT (ALL) (MBITS/SEC)(Mbit/s)": {
+      "missing_count": 2152844,
+      "total_count": 16063681,
+      "missing_pct": 13.4
+    },
+    "FT_Ave 4G/LTE UL User Thrput (ALL) (mbps)(Mbit/s)": {
+      "missing_count": 2156290,
+      "total_count": 16063681,
+      "missing_pct": 13.42
+    }
+  },
+  "kpi_statistics": {
+    "FT_4G/LTE AVERAGE REPORTED CQI": {
+      "count": 16063681,
+      "missing": 2137154,
+      "missing_pct": 13.3,
+      "mean": 9.7312,
+      "min": 0.0,
+      "max": 15.0,
+      "p50": 9.6472,
+      "p95": 12.4191
+    },
+    "FT_PHYSICAL RESOURCE BLOCKS LOAD DL(%)": {
+      "count": 16063681,
+      "missing": 2046767,
+      "missing_pct": 12.74,
+      "mean": 33.8323,
+      "min": 0.024,
+      "max": 99.9926,
+      "p50": 26.5745,
+      "p95": 88.5214
+    },
+    "FT_PHYSICAL RESOURCE BLOCKS LOAD UL": {
+      "count": 16063681,
+      "missing": 2046767,
+      "missing_pct": 12.74,
+      "mean": 22.8067,
+      "min": 0.192,
+      "max": 99.9068,
+      "p50": 19.3417,
+      "p95": 50.4419
+    },
+    "FT_AVERAGE NB OF USERS (UEs RRC CONNECTED)": {
+      "count": 16063681,
+      "missing": 451797,
+      "missing_pct": 2.81,
+      "mean": 15.2302,
+      "min": 0.0,
+      "max": 669.0283,
+      "p50": 9.8328,
+      "p95": 49.6238
+    },
+    "FT_4G/LTE DL TRAFFIC VOLUME (GBYTES)": {
+      "count": 16063681,
+      "missing": 451797,
+      "missing_pct": 2.81,
+      "mean": 2.9878,
+      "min": 0.0,
+      "max": 62.4272,
+      "p50": 1.6721,
+      "p95": 10.2107
+    },
+    "FT_4G/LTE UL TRAFFIC VOLUME (GBYTES)": {
+      "count": 16063681,
+      "missing": 451797,
+      "missing_pct": 2.81,
+      "mean": 0.3928,
+      "min": 0.0,
+      "max": 24.4533,
+      "p50": 0.1711,
+      "p95": 1.4612
+    },
+    "FT_4G/LTE DL&UL TRAFFIC VOLUME (GBYTES)": {
+      "count": 16063681,
+      "missing": 451797,
+      "missing_pct": 2.81,
+      "mean": 3.3805,
+      "min": 0.0,
+      "max": 63.8093,
+      "p50": 1.9051,
+      "p95": 11.5049
+    },
+    "FT_AVE 4G/LTE DL THRPUT (ALL) (KBITS/SEC)": {
+      "count": 16063681,
+      "missing": 2150696,
+      "missing_pct": 13.39,
+      "mean": 20340.1401,
+      "min": 0.0,
+      "max": 235514.1727,
+      "p50": 18744.9536,
+      "p95": 40783.3322
+    },
+    "FT_AVE 4G/LTE DL USER THRPUT (ALL) (KBPS)(kB/s)": {
+      "count": 16063681,
+      "missing": 2173845,
+      "missing_pct": 13.53,
+      "mean": 17604.2915,
+      "min": 0.0,
+      "max": 302345.2812,
+      "p50": 14993.2939,
+      "p95": 40029.3907
+    },
+    "FT_AVE 4G/LTE UL THRPUT (ALL) (KBITS/SEC)": {
+      "count": 16063681,
+      "missing": 2152844,
+      "missing_pct": 13.4,
+      "mean": 3212.8582,
+      "min": 0.0,
+      "max": 79555.1411,
+      "p50": 2185.7891,
+      "p95": 9582.1593
+    },
+    "FT_Ave 4G/LTE UL User Thrput (ALL) (kbps)": {
+      "count": 16063681,
+      "missing": 2156290,
+      "missing_pct": 13.42,
+      "mean": 2703.2485,
+      "min": 0.0,
+      "max": 80936.9529,
+      "p50": 2064.5029,
+      "p95": 6740.147
+    },
+    "FT_4G/LTE DROP CALL RATE": {
+      "count": 16063681,
+      "missing": 2172657,
+      "missing_pct": 13.53,
+      "mean": 0.1363,
+      "min": -4200.0,
+      "max": 2700.0,
+      "p50": 0.0,
+      "p95": 0.4255
+    },
+    "FT_RRC SUCCESS RATE": {
+      "count": 16063681,
+      "missing": 2176652,
+      "missing_pct": 13.55,
+      "mean": 99.9138,
+      "min": 0.0,
+      "max": 100.0,
+      "p50": 100.0,
+      "p95": 100.0
+    },
+    "FT_ERAB SETUP SUCCESS RATE (ALL)(%)": {
+      "count": 16063681,
+      "missing": 2169151,
+      "missing_pct": 13.5,
+      "mean": 99.701,
+      "min": 0.0,
+      "max": 100.0,
+      "p50": 99.9317,
+      "p95": 100.0
+    },
+    "FT_INTRA-RAT HO SUCCESS RATE(%)": {
+      "count": 16063681,
+      "missing": 2318881,
+      "missing_pct": 14.44,
+      "mean": 98.5366,
+      "min": 0.0,
+      "max": 100.0,
+      "p50": 99.8498,
+      "p95": 100.0
+    },
+    "FT_UL.Interference": {
+      "count": 16063681,
+      "missing": 2046771,
+      "missing_pct": 12.74,
+      "mean": -115.2604,
+      "min": -148.0,
+      "max": -64.0,
+      "p50": -116.0,
+      "p95": -109.0
+    },
+    "FT_4G/LTE RADIO DOWNLINK DELAY(ms)": {
+      "count": 16063681,
+      "missing": 2016255,
+      "missing_pct": 12.55,
+      "mean": 48.0939,
+      "min": 0.0,
+      "max": 33505.7584,
+      "p50": 30.3591,
+      "p95": 132.2467
+    }
+  },
+  "numeric_columns": [],
+  "warnings": [
+    "9 columns have >30% missing values: ['FT_4G/LTE DROP CALL RATE - VOLTE(%)', 'FT_4G/LTE DROP CALL RATE FOR CARRIER AGREGGATION(%)', 'FT_CA USERS THROUGHPUT(kbit/s)', 'FT_CS FALLBACK SUCCESS RATE (4G SIDE ONLY)', 'FT_INTER-RAT HO SUCCESS RATE (LTE TO GSM)', 'FT_INTER-RAT HO SUCCESS RATE (LTE TO WCDMA)', 'FT_INTER-RAT HO SUCCESS RATE FOR SRVCC (LTE TO GSM)(%)', 'FT_INTER-RAT HO SUCCESS RATE FOR SRVCC (LTE TO WCDMA)(%)', 'FT_VOLTE DEDICATED ERAB SETUP SUCCESS RATE(%)']",
+    "6 columns have >70% missing values: ['FT_4G/LTE DROP CALL RATE - VOLTE(%)', 'FT_INTER-RAT HO SUCCESS RATE (LTE TO GSM)', 'FT_INTER-RAT HO SUCCESS RATE (LTE TO WCDMA)', 'FT_INTER-RAT HO SUCCESS RATE FOR SRVCC (LTE TO GSM)(%)', 'FT_INTER-RAT HO SUCCESS RATE FOR SRVCC (LTE TO WCDMA)(%)', 'FT_VOLTE DEDICATED ERAB SETUP SUCCESS RATE(%)']"
+  ]
+}

@@ -1,19 +1,18 @@
 import React from 'react';
-import './KPICard.css';
 
-const KPICard = ({ title, value, unit, icon }) => {
+export default function KPICard({ label, value, unit = '', sub = '', color, accentBorder = false }) {
   return (
-    <div className="kpi-card">
-      <div className="kpi-icon">{icon}</div>
-      <div className="kpi-content">
-        <h3 className="kpi-title">{title}</h3>
-        <div className="kpi-value">
-          <span className="value">{value.toLocaleString()}</span>
-          {unit && <span className="unit">{unit}</span>}
-        </div>
+    <div className="card card-sm" style={accentBorder ? { borderTopColor: 'var(--accent)', borderTopWidth: 2 } : {}}>
+      <div className="stat-label">{label}</div>
+      <div className="stat-val" style={color ? { color } : {}}>
+        {value ?? '—'}
+        {unit && (
+          <span style={{ fontSize: '1rem', fontWeight: 500, marginLeft: '0.2rem', color: 'var(--t2)' }}>
+            {unit}
+          </span>
+        )}
       </div>
+      {sub && <div className="stat-sub">{sub}</div>}
     </div>
   );
-};
-
-export default KPICard;
+}

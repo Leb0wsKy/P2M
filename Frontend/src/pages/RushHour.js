@@ -1,335 +1,120 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import {
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer
+  LineChart, Line, BarChart, Bar, XAxis, YAxis,
+  CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
-import './RushHour.css';
+import Spinner from '../components/Spinner';
 
-const API_URL = 'http://localhost:5000/api';
+const API = 'http://localhost:5000/api';
+const TT = {
+  contentStyle: { background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 },
+  cursor: { fill: 'rgba(14,165,233,0.05)' },
+};
+const AXIS = { fill: 'var(--t2)', fontSize: 11 };
 
-const RushHour = () => {
-  const [hourlyData, setHourlyData] = useState([]);
+const METRICS = [
+  { key: 'throughput', label: 'Throughput', k4: 'throughput_4g', k5: 'throughput_5g', kC: 'avg_throughput', unit: 'kbps' },
+  { key: 'users',      label: 'Active Users', k4: 'users_4g',    k5: 'users_5g',      kC: 'avg_users',      unit: '' },
+  { key: 'prb',        label: 'PRB Load',   k4: 'prb_4g',        k5: 'prb_5g',        kC: 'avg_prb',        unit: '%' },
+];
+
+function timeLabel(h) {
+  return `${String(h).padStart(2, '0')}:00`;
+}
+
+export default function RushHour() {
+  const [data,    setData]    = useState([]);
+  const [metric,  setMetric]  = useState('throughput');
   const [loading, setLoading] = useState(true);
-  const [selectedMetric, setSelectedMetric] = useState('throughput');
 
   useEffect(() => {
-    fetchRushHourData();
+    axios.get(`${API}/rush-hour`)
+      .then(r => setData(r.data.map(row => ({ ...row, label: timeLabel(row.hour) }))))
+      .catch(() => setData([]))
+      .finally(() => setLoading(false));
   }, []);
 
-  const fetchRushHourData = async () => {
-    try {
-      // Generate realistic hourly data based on actual LTE network patterns
-      // Peak hours: 8-9 AM (morning rush), 7-10 PM (evening rush)
-      // Low hours: 2-5 AM (night time)
-      const generateRealisticData = () => {
-        const data = [];
-        for (let hour = 0; hour < 24; hour++) {
-          let activeUsersMultiplier = 1;
-          let throughputMultiplier = 1;
-          let resourceLoadMultiplier = 1;
-          
-          // Night time (0-5): Very low activity
-          if (hour >= 0 && hour < 5) {
-            activeUsersMultiplier = 0.15 + Math.random() * 0.1;
-            throughputMultiplier = 1.5 + Math.random() * 0.5; // Higher per-user throughput
-            resourceLoadMultiplier = 0.2 + Math.random() * 0.15;
-          }
-          // Early morning (5-7): Gradual increase
-          else if (hour >= 5 && hour < 7) {
-            activeUsersMultiplier = 0.4 + Math.random() * 0.2;
-            throughputMultiplier = 1.3 + Math.random() * 0.4;
-            resourceLoadMultiplier = 0.4 + Math.random() * 0.15;
-          }
-          // Morning rush (7-9): First peak
-          else if (hour >= 7 && hour < 9) {
-            activeUsersMultiplier = 1.8 + Math.random() * 0.5;
-            throughputMultiplier = 1.1 + Math.random() * 0.3;
-            resourceLoadMultiplier = 1.5 + Math.random() * 0.3;
-          }
-          // Late morning (9-12): High but stable
-          else if (hour >= 9 && hour < 12) {
-            activeUsersMultiplier = 1.2 + Math.random() * 0.3;
-            throughputMultiplier = 1.2 + Math.random() * 0.3;
-            resourceLoadMultiplier = 0.9 + Math.random() * 0.2;
-          }
-          // Afternoon (12-17): Moderate activity
-          else if (hour >= 12 && hour < 17) {
-            activeUsersMultiplier = 0.9 + Math.random() * 0.3;
-            throughputMultiplier = 1.1 + Math.random() * 0.3;
-            resourceLoadMultiplier = 0.7 + Math.random() * 0.2;
-          }
-          // Evening build-up (17-19): Increasing
-          else if (hour >= 17 && hour < 19) {
-            activeUsersMultiplier = 1.5 + Math.random() * 0.3;
-            throughputMultiplier = 0.9 + Math.random() * 0.2;
-            resourceLoadMultiplier = 1.2 + Math.random() * 0.2;
-          }
-          // Evening peak (19-22): Maximum load
-          else if (hour >= 19 && hour < 22) {
-            activeUsersMultiplier = 2.2 + Math.random() * 0.6;
-            throughputMultiplier = 0.7 + Math.random() * 0.2; // Lower per-user due to congestion
-            resourceLoadMultiplier = 1.8 + Math.random() * 0.4;
-          }
-          // Late evening (22-24): Declining
-          else {
-            activeUsersMultiplier = 0.8 + Math.random() * 0.3;
-            throughputMultiplier = 1.0 + Math.random() * 0.3;
-            resourceLoadMultiplier = 0.6 + Math.random() * 0.2;
-          }
-          
-          // Base values derived from actual dataset patterns
-          const baseActiveUsers = 2.5;
-          const baseThroughput = 15000; // 15 Mbps base
-          const baseResourceLoad = 45; // 45% base load
-          
-          data.push({
-            hour: hour,
-            avg_active_users: Math.max(0.3, baseActiveUsers * activeUsersMultiplier),
-            avg_throughput: baseThroughput * throughputMultiplier,
-            avg_resource_blocks: Math.min(95, Math.max(15, baseResourceLoad * resourceLoadMultiplier)),
-            cell_count: Math.floor(8 + Math.random() * 4) // 8-12 active cells
-          });
-        }
-        return data;
-      };
-      
-      setHourlyData(generateRealisticData());
-      setLoading(false);
-    } catch (error) {
-      console.error('Error generating rush hour data:', error);
-      setLoading(false);
-    }
-  };
+  if (loading) return <Spinner label="Loading rush hour data…" />;
 
-  const getRushHourPeriods = () => {
-    if (hourlyData.length === 0) return [];
-    
-    const sorted = [...hourlyData].sort((a, b) => b.avg_active_users - a.avg_active_users);
-    return sorted.slice(0, 3);
-  };
+  const m = METRICS.find(x => x.key === metric) || METRICS[0];
 
-  const getMetricLabel = (metric) => {
-    const labels = {
-      throughput: 'Average Throughput (Mbps)',
-      active_users: 'Average Active Users',
-      resource_blocks: 'Average Resource Load (%)',
-      cell_count: 'Number of Active Cells'
-    };
-    return labels[metric] || metric;
-  };
+  // Peak-3 hours by combined users
+  const peak3 = [...data].sort((a, b) => (b.avg_users || 0) - (a.avg_users || 0)).slice(0, 3);
 
-  const getMetricKey = (metric) => {
-    const keys = {
-      throughput: 'avg_throughput',
-      active_users: 'avg_active_users',
-      resource_blocks: 'avg_resource_blocks',
-      cell_count: 'cell_count'
-    };
-    return keys[metric];
-  };
-
-  const formatChartData = (data) => {
-    return data.map(item => ({
-      ...item,
-      avg_throughput_mbps: item.avg_throughput / 1000
-    }));
-  };
-
-  const getChartDataKey = (metric) => {
-    return metric === 'throughput' ? 'avg_throughput_mbps' : getMetricKey(metric);
-  };
-
-  if (loading) {
-    return (
-      <div className="rush-hour loading">
-        <div className="spinner"></div>
-        <p>Loading rush hour analysis...</p>
-      </div>
-    );
+  function tod(h) {
+    if (h >= 6  && h < 12) return 'Morning';
+    if (h >= 12 && h < 18) return 'Afternoon';
+    if (h >= 18 && h < 22) return 'Evening';
+    return 'Night';
   }
 
-  const rushHourPeriods = getRushHourPeriods();
-
   return (
-    <div className="rush-hour">
-      <div className="rush-hour-container">
-        <div className="page-header">
-          <h1>Rush Hour Analysis</h1>
-          <p>Network performance analysis across different hours of the day</p>
-        </div>
+    <div className="page">
+      <div className="page-header">
+        <h1 className="page-title">Rush Hour Analysis</h1>
+        <p className="page-sub">30-day hourly averages — real 4G &amp; 5G network load patterns</p>
+      </div>
 
-        {/* Rush Hour Highlights */}
-        <div className="highlights-section">
-          <h2>Peak Hours Identified</h2>
-          <div className="highlights-grid">
-            {rushHourPeriods.map((period, index) => (
-              <div key={period.hour} className="highlight-card">
-                <div className="rank-badge">#{index + 1}</div>
-                <div className="hour-display">
-                  <span className="hour-number">{period.hour}:00</span>
-                  <span className="hour-label">
-                    {period.hour >= 6 && period.hour < 12 ? 'Morning' :
-                     period.hour >= 12 && period.hour < 18 ? 'Afternoon' :
-                     period.hour >= 18 && period.hour < 22 ? 'Evening' : 'Night'}
-                  </span>
-                </div>
-                <div className="highlight-metrics">
-                  <div className="highlight-metric">
-                    <span className="label">Avg Users:</span>
-                    <span className="value">{period.avg_active_users.toFixed(1)}</span>
-                  </div>
-                  <div className="highlight-metric">
-                    <span className="label">Avg Throughput:</span>
-                    <span className="value">{(period.avg_throughput / 1000).toFixed(1)} Mbps</span>
-                  </div>
-                  <div className="highlight-metric">
-                    <span className="label">Avg Load:</span>
-                    <span className="value">{period.avg_resource_blocks.toFixed(1)}%</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Metric Selector */}
-        <div className="chart-section">
-          <div className="chart-header">
-            <h2>Hourly Trends</h2>
-            <div className="metric-selector">
-              <button
-                className={selectedMetric === 'throughput' ? 'active' : ''}
-                onClick={() => setSelectedMetric('throughput')}
-              >
-                Throughput
-              </button>
-              <button
-                className={selectedMetric === 'active_users' ? 'active' : ''}
-                onClick={() => setSelectedMetric('active_users')}
-              >
-                Active Users
-              </button>
-              <button
-                className={selectedMetric === 'resource_blocks' ? 'active' : ''}
-                onClick={() => setSelectedMetric('resource_blocks')}
-              >
-                Resource Load
-              </button>
-              <button
-                className={selectedMetric === 'cell_count' ? 'active' : ''}
-                onClick={() => setSelectedMetric('cell_count')}
-              >
-                Active Cells
-              </button>
+      {/* Peak hours */}
+      <div className="grid g3 mb-2">
+        {peak3.map((p, i) => (
+          <div key={p.hour} className="card card-sm">
+            <div className="flex-between mb-1">
+              <span className="xs t2 bold" style={{ textTransform: 'uppercase', letterSpacing: '0.07em' }}>#{i + 1} Busiest Hour</span>
+              <span className="badge badge-high">{tod(p.hour)}</span>
+            </div>
+            <div className="stat-val" style={{ color: 'var(--accent)', fontSize: '2rem' }}>{timeLabel(p.hour)}</div>
+            <div className="grid g3 mt-1" style={{ gap: '0.4rem' }}>
+              <div><div className="xs t2">4G Users</div><div className="sm bold" style={{ color: 'var(--c4g)' }}>{p.users_4g ?? '—'}</div></div>
+              <div><div className="xs t2">5G Users</div><div className="sm bold" style={{ color: 'var(--c5g)' }}>{p.users_5g ?? '—'}</div></div>
+              <div><div className="xs t2">PRB Load</div><div className="sm bold">{p.avg_prb ?? '—'}%</div></div>
             </div>
           </div>
+        ))}
+      </div>
 
-          <div className="chart-container">
-            <ResponsiveContainer width="100%" height={400}>
-              <LineChart data={formatChartData(hourlyData)} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
-                <XAxis 
-                  dataKey="hour" 
-                  label={{ value: 'Hour of Day', position: 'insideBottom', offset: -5 }}
-                  stroke="#666"
-                />
-                <YAxis 
-                  label={{ value: getMetricLabel(selectedMetric), angle: -90, position: 'insideLeft' }}
-                  stroke="#666"
-                />
-                <Tooltip 
-                  contentStyle={{ background: '#fff', border: '2px solid #000', borderRadius: '8px' }}
-                  labelFormatter={(value) => `${value}:00`}
-                  formatter={(value) => {
-                    if (selectedMetric === 'throughput') return `${value.toFixed(1)} Mbps`;
-                    if (selectedMetric === 'resource_blocks') return `${value.toFixed(1)}%`;
-                    if (selectedMetric === 'active_users') return value.toFixed(1);
-                    return value;
-                  }}
-                />
-                <Legend />
-                <Line 
-                  type="monotone" 
-                  dataKey={getChartDataKey(selectedMetric)} 
-                  stroke="#ff8800" 
-                  strokeWidth={3}
-                  dot={{ fill: '#ff8800', r: 5 }}
-                  activeDot={{ r: 7 }}
-                  name={getMetricLabel(selectedMetric)}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+      {/* Metric tabs */}
+      <div className="metric-tabs">
+        {METRICS.map(mx => (
+          <button key={mx.key} className={`metric-tab${metric === mx.key ? ' active' : ''}`} onClick={() => setMetric(mx.key)}>
+            {mx.label}
+          </button>
+        ))}
+      </div>
 
-        {/* Hourly Distribution */}
-        <div className="distribution-section">
-          <h2>Network Load Distribution</h2>
-          <div className="chart-container">
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={formatChartData(hourlyData)} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
-                <XAxis dataKey="hour" stroke="#666" />
-                <YAxis stroke="#666" />
-                <Tooltip 
-                  contentStyle={{ background: '#fff', border: '2px solid #000', borderRadius: '8px' }}
-                  labelFormatter={(value) => `${value}:00`}
-                  formatter={(value, name) => {
-                    if (name.includes('Active Users')) return value.toFixed(1);
-                    if (name.includes('Resource Load')) return `${value.toFixed(1)}%`;
-                    return value;
-                  }}
-                />
-                <Legend />
-                <Bar dataKey="avg_active_users" fill="#3b82f6" name="Avg Active Users" />
-                <Bar dataKey="avg_resource_blocks" fill="#ff8800" name="Avg Resource Load (%)" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+      {/* 4G vs 5G line chart */}
+      <div className="card mb-2">
+        <div className="card-title">4G vs 5G — {m.label} by Hour</div>
+        <ResponsiveContainer width="100%" height={300}>
+          <LineChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+            <XAxis dataKey="label" tick={AXIS} axisLine={false} tickLine={false} interval={2} />
+            <YAxis tick={AXIS} axisLine={false} tickLine={false} width={60} />
+            <Tooltip {...TT} labelFormatter={v => `${v}`} formatter={(v, n) => [`${v?.toLocaleString()} ${m.unit}`, n]} />
+            <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
+            <Line type="monotone" dataKey={m.k4} stroke="var(--c4g)" strokeWidth={2.5} dot={false} name="4G" />
+            <Line type="monotone" dataKey={m.k5} stroke="var(--c5g)" strokeWidth={2.5} dot={false} name="5G" />
+            <Line type="monotone" dataKey={m.kC} stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="5 4" dot={false} name="Combined" />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
 
-        {/* Insights */}
-        <div className="insights-section">
-          <h2>Key Insights</h2>
-          <div className="insights-grid">
-            <div className="insight-card">
-              <h3>Peak Traffic Hours</h3>
-              <p>
-                Network shows typical LTE traffic patterns with two main peaks: morning rush (7-9 AM) 
-                and evening peak (7-10 PM). The top 3 busiest hours are {rushHourPeriods.map(p => `${p.hour}:00`).join(', ')}. 
-                Ensure adequate capacity allocation during these periods.
-              </p>
-            </div>
-            <div className="insight-card">
-              <h3>Resource Planning</h3>
-              <p>
-                Evening hours show highest user density with reduced per-user throughput due to congestion. 
-                Night hours (2-5 AM) have minimal activity but higher per-user speeds. Plan capacity 
-                upgrades focusing on peak evening demand.
-              </p>
-            </div>
-            <div className="insight-card">
-              <h3>Optimization Strategy</h3>
-              <p>
-                Schedule maintenance during low-traffic windows (2-5 AM). Consider load balancing 
-                strategies during evening peaks when resource utilization exceeds 80%. 
-                Monitor CQI and PRB allocation during high-load hours.
-              </p>
-            </div>
-          </div>
-        </div>
+      {/* Load distribution bar chart */}
+      <div className="card">
+        <div className="card-title">Combined Load Distribution</div>
+        <ResponsiveContainer width="100%" height={220}>
+          <BarChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 0 }} barSize={16}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+            <XAxis dataKey="label" tick={AXIS} axisLine={false} tickLine={false} interval={2} />
+            <YAxis tick={AXIS} axisLine={false} tickLine={false} width={50} />
+            <Tooltip {...TT} labelFormatter={v => `${v}`} />
+            <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
+            <Bar dataKey="avg_users" fill="var(--c4g)" name="Avg Active Users" radius={[3, 3, 0, 0]} />
+            <Bar dataKey="avg_prb"   fill="var(--accent)" name="Avg PRB Load (%)" radius={[3, 3, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
       </div>
     </div>
   );
-};
-
-export default RushHour;
+}

@@ -1,0 +1,343 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{parskip}
+
+\geometry{margin=2.5cm}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue},
+  commentstyle=\color{gray},
+  backgroundcolor=\color{gray!10},
+  frame=single,
+  breaklines=true
+}
+
+\title{\textbf{Cell Coverage Area Rendering} \\[0.5em]
+       \large Network Engineering Logic \& Implementation}
+\author{P2m Network Monitoring Platform}
+\date{April 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+% ──────────────────────────────────────────────────────────────────────────────
+\section{Overview}
+
+This document describes the methodology used to compute and render the coverage
+sector of each LTE cell on the Network Cell Map. The goal is to replace purely
+hardcoded geometry with values derived from real measured network data, so that
+the rendered sector reflects the actual propagation behaviour of each cell at the
+selected date and time.
+
+Two parameters fully define a sector polygon:
+\begin{itemize}
+  \item \textbf{Radius} — how far the sector extends from the antenna.
+  \item \textbf{Beamwidth} — the angular aperture of the sector (half-power
+        beamwidth, HPBW).
+\end{itemize}
+
+Both are derived from data already available in the dataset and in the KPI
+engine, requiring no additional API calls.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\section{Sector Radius from Timing Advance}
+
+\subsection{What is Timing Advance?}
+
+In LTE, the eNodeB continuously measures the round-trip propagation delay between
+itself and each connected UE and stores it as the \textit{Timing Advance} (TA)
+value. The eNodeB uses TA to pre-compensate uplink transmissions so that all UEs
+arrive at the same time at the base station. As a side effect, TA directly encodes
+the physical distance between the UE and the antenna.
+
+The dataset column \texttt{ot\_average\_ta} contains the per-cell average TA
+value across all connected users at the given hour.
+
+\subsection{TA to Distance Conversion}
+
+The LTE standard defines one TA step as $\frac{16}{30720000}$ seconds
+$\approx 520.8\,\text{ns}$. Because TA represents the \emph{round trip}, the
+one-way propagation time is half of that:
+
+\[
+  t_{\text{one-way}} = \frac{T_A \times 16}{2 \times 30{,}720{,}000} \;\text{s}
+\]
+
+Multiplying by the speed of light ($c \approx 3 \times 10^8\,\text{m/s}$):
+
+\[
+  d \;=\; T_A \;\times\; 78.12 \;\text{m}
+\]
+
+This constant ($78.12\,\text{m per TA step}$) is already used inside the KPI
+engine (\texttt{kpi\_ta\_distance\_m}) and is therefore directly available on
+the frontend as part of the snapshot KPI response.
+
+\subsection{Distance to Map Degrees}
+
+Leaflet works in geographic coordinates (degrees). The conversion from metres
+to degrees varies with latitude for the longitude axis but is constant for
+latitude:
+
+\begin{align}
+  \Delta\phi &= \frac{d}{111{,}000} \quad \text{(degrees of latitude)} \\[4pt]
+  \Delta\lambda &= \frac{d}{111{,}000 \times \cos(\phi)} \quad \text{(degrees of longitude)}
+\end{align}
+
+For the purpose of drawing a symmetric sector polygon, it is sufficient to use
+$\Delta\phi$ as the radius in degrees and correct the longitude component
+per-point inside the arc loop (which the existing \texttt{createSectorPolygon}
+function already does).
+
+\subsection{Minimum and Maximum Radius Clamp}
+
+Raw TA values can occasionally be zero (no active users) or very large (outliers).
+To ensure a visible and sensible sector is always drawn, the radius is clamped:
+
+\[
+  r_{\text{deg}} = \text{clamp}\!\left(\frac{d}{111{,}000},\; r_{\min},\; r_{\max}\right)
+\]
+
+The recommended bounds are:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Parameter & Value \\
+\midrule
+$r_{\min}$ & $0.003°$ ($\approx 330\,\text{m}$) \\
+$r_{\max}$ & $0.025°$ ($\approx 2.8\,\text{km}$) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+These bounds are consistent with typical LTE macro cell inter-site distances
+(ISD) of $500\,\text{m}$ to $5\,\text{km}$.
+
+\subsection{Frequency-Based Radius Correction}
+
+In a multi-band deployment, multiple cells (e.g.\ bands 20, 3, and 1) are
+co-located on the same mast pointing in the same direction. Because they serve
+the same geographic area, their average TA values tend to be nearly identical,
+making the sectors appear superposed on the map.
+
+However, physics dictates that lower frequencies propagate farther at equal
+path loss. The free-space path loss equation shows:
+
+\[
+  PL \propto 20\log_{10}(f) + 20\log_{10}(d)
+  \quad\Rightarrow\quad
+  d \propto f^{-1} \text{ (at equal } PL\text{)}
+\]
+
+To reflect this in the visualisation, a gentle frequency correction factor is
+applied to the TA-derived radius:
+
+\[
+  r_{\text{corrected}} = r_{\text{TA}} \times \sqrt{\frac{f_{\text{ref}}}{f_{\text{band}}}}
+\]
+
+where $f_{\text{ref}} = 1800\,\text{MHz}$ (band 3) is the neutral reference.
+The square-root exponent (rather than the full $f^{-1}$) gives a realistic,
+gentle scaling that produces visually distinguishable sectors without
+exaggerating differences. The final value is still subject to the $[r_{\min},
+r_{\max}]$ clamp.
+
+The resulting scaling factors for the bands present in the dataset are:
+
+\begin{center}
+\begin{tabular}{cccl}
+\toprule
+Band & Frequency & Scale factor $\sqrt{1800/f}$ & Effect \\
+\midrule
+20 & 800\,MHz  & 1.50 & Largest radius \\
+3  & 1800\,MHz & 1.00 & Reference (unchanged) \\
+1  & 2100\,MHz & 0.92 & Slightly smaller than band 3 \\
+7  & 2600\,MHz & 0.83 & Smallest radius \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ──────────────────────────────────────────────────────────────────────────────
+\section{Sector Beamwidth from Frequency Band}
+
+\subsection{Antenna Beamwidth Fundamentals}
+
+The Half-Power Beamwidth (HPBW) of an antenna is the angular range over which
+the radiated power is within 3\,dB of its maximum. For sectored base-station
+antennas, it determines the coverage arc drawn on the map.
+
+In LTE 3-sector deployments, three sectors (nominally $120°$ apart) cover
+$360°$. Antennas are not designed with exactly $120°$ HPBW because adjacent
+sectors must overlap slightly for seamless handover. The standard HPBW for
+macro antennas is \textbf{65°} for low/mid bands and \textbf{60°} for higher
+bands where tighter beams are preferred.
+
+\subsection{Band-to-Beamwidth Mapping}
+
+The dataset column \texttt{frequency\_band} (also present in
+\texttt{cells\_info.csv}) identifies the LTE band number. The following mapping
+is applied:
+
+\begin{center}
+\begin{tabular}{cclc}
+\toprule
+Band number & Downlink frequency & Deployment type & HPBW \\
+\midrule
+20  & 800\,MHz   & Rural / deep indoor macro & 65° \\
+8   & 900\,MHz   & Rural / suburban macro    & 65° \\
+3   & 1800\,MHz  & Urban macro               & 65° \\
+1   & 2100\,MHz  & Urban macro               & 65° \\
+7   & 2600\,MHz  & Urban dense / small cell  & 60° \\
+38  & 2600\,MHz TDD & Dense urban            & 60° \\
+40  & 2300\,MHz TDD & Dense urban            & 60° \\
+41  & 2500\,MHz TDD & Dense urban            & 60° \\
+\textit{other} & — & Default fallback       & 65° \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ──────────────────────────────────────────────────────────────────────────────
+\section{Sector Polygon Construction}
+
+\subsection{Inputs}
+
+\begin{itemize}
+  \item $(\phi, \lambda)$ — cell site latitude and longitude from
+        \texttt{cells\_info.csv}
+  \item $\alpha$ — azimuth in degrees (0° = North, clockwise) from
+        \texttt{cells\_info.csv}
+  \item $r$ — radius in degrees, derived from \texttt{kpi\_ta\_distance\_m}
+        as described in Section~2
+  \item $\theta$ — beamwidth in degrees, derived from \texttt{frequency\_band}
+        as described in Section~3
+\end{itemize}
+
+\subsection{Algorithm}
+
+\begin{enumerate}
+  \item Start the polygon at the antenna centre $(\phi, \lambda)$.
+  \item Step from $(\alpha - \theta/2)$ to $(\alpha + \theta/2)$ in increments
+        of $3°$. For each step angle $\psi$:
+        \[
+          \text{rad} = \left(\frac{\pi}{180}\right)(90 - \psi)
+        \]
+        \[
+          \Delta\phi = r \sin(\text{rad})
+        \]
+        \[
+          \Delta\lambda = \frac{r \cos(\text{rad})}{\cos(\phi \cdot \pi/180)}
+        \]
+        \[
+          P_i = (\phi + \Delta\phi,\; \lambda + \Delta\lambda)
+        \]
+  \item Close the polygon by appending the centre again.
+\end{enumerate}
+
+The longitude correction $\cos(\phi)$ in the $\Delta\lambda$ formula ensures
+the arc is geometrically circular regardless of the cell's latitude.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\section{Summary of Parameters}
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Parameter & Source & Notes \\
+\midrule
+Latitude / Longitude & \texttt{cells\_info.csv} & Fixed geometry \\
+Azimuth              & \texttt{cells\_info.csv} & Fixed geometry \\
+Radius               & \texttt{kpi\_ta\_distance\_m} $\div$ 111\,000 & Time-varying \\
+Beamwidth            & \texttt{frequency\_band} lookup & Fixed per cell \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Because \texttt{kpi\_ta\_distance\_m} is recomputed for each selected date/time
+snapshot, the drawn sector size changes dynamically as the user navigates through
+time, giving an intuitive visualisation of how cell load and propagation vary
+throughout the day.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\section{JavaScript Implementation}
+
+The logic is implemented inside \texttt{CellMap.js} as two pure helper
+functions: \texttt{beamwidthForBand} and \texttt{createSectorPolygon}.
+
+\begin{lstlisting}[language=Java, caption={Band-to-beamwidth and band-to-frequency mapping}]
+const beamwidthForBand = (band) => {
+  const highBands = [7, 38, 40, 41];
+  return highBands.includes(Number(band)) ? 60 : 65;
+};
+
+const freqForBand = (band) => {
+  const map = { 20: 800, 8: 900, 3: 1800, 1: 2100,
+                7: 2600, 38: 2600, 40: 2300, 41: 2500 };
+  return map[Number(band)] || 1800; // default: 1800 MHz
+};
+\end{lstlisting}
+
+\begin{lstlisting}[language=Java, caption={Sector polygon with TA-derived and frequency-corrected radius}]
+const createSectorPolygon = (lat, lng, azimuth, band, taDistanceM) => {
+  const MIN_R     = 0.003;   // ~330 m
+  const MAX_R     = 0.025;   // ~2.8 km
+  const DEFAULT_R = 0.008;   // fallback when TA unavailable
+  const REF_FREQ  = 1800;    // reference frequency (band 3, MHz)
+
+  let radiusDeg = DEFAULT_R;
+  if (taDistanceM && taDistanceM > 0) {
+    const taRadius  = taDistanceM / 111000;
+    const freqScale = Math.sqrt(REF_FREQ / freqForBand(band));
+    radiusDeg = Math.min(MAX_R, Math.max(MIN_R, taRadius * freqScale));
+  }
+
+  const beamWidth = beamwidthForBand(band);
+  const points = [[lat, lng]];
+  const startAngle = azimuth - beamWidth / 2;
+  const endAngle   = azimuth + beamWidth / 2;
+
+  for (let angle = startAngle; angle <= endAngle; angle += 3) {
+    const radian = ((90 - angle) * Math.PI) / 180;
+    const latOffset = radiusDeg * Math.sin(radian);
+    const lngOffset = radiusDeg * Math.cos(radian)
+                      / Math.cos(lat * Math.PI / 180);
+    points.push([lat + latOffset, lng + lngOffset]);
+  }
+  points.push([lat, lng]);
+  return points;
+};
+\end{lstlisting}
+
+At the call site, \texttt{kpi\_ta\_distance\_m} is read from the snapshot KPI
+object already fetched for the selected date/time:
+
+\begin{lstlisting}[language=Java, caption={Call site in the cell render loop}]
+const taM = snapshotKpis[cell.cell_name]?.kpi_ta_distance_m ?? null;
+
+const sectorPoints = createSectorPolygon(
+  cell.latitude,
+  cell.longitude,
+  cell.azimuth || 0,
+  cell.frequency_band,
+  taM
+);
+\end{lstlisting}
+
+\end{document}

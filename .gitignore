@@ -1,2 +1,31 @@
+# ── Node dependencies ────────────────────────────────────────────
 /Frontend/node_modules
 /Backend/node_modules
+
+# ── Raw mega-datasets (too large for GitHub) ─────────────────────
+Dataset_new/
+
+# ── Processed / aggregated parquet files (100 MB+) ───────────────
+Data/processed/*.parquet
+Data/aggregates/cell_hourly_kpis.parquet
+Data/aggregates/site_hourly_kpis.parquet
+Data/aggregates/cell_daily_kpis.parquet
+Data/aggregates/site_daily_kpis.parquet
+Data/aggregates/technology_hourly_kpis.parquet
+Data/aggregates/technology_daily_kpis.parquet
+Data/forecast/site_hourly_forecast.parquet
+Data/forecast/technology_hourly_forecast.parquet
+
+# ── Python artifacts ─────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# ── OS / editor artifacts ─────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.env
+*.log

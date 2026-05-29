@@ -1,322 +1,164 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
-import './CellManagement.css';
+import Spinner from '../components/Spinner';
 
-const API_URL = 'http://localhost:5000/api';
+const API = 'http://localhost:5000/api';
 
-const CellManagement = () => {
-  const { cellName } = useParams();
-  const navigate = useNavigate();
-  const [cellData, setCellData] = useState(null);
-  const [originalConfig, setOriginalConfig] = useState(null);
-  const [newConfig, setNewConfig] = useState({
-    signal_power: 0,
-    tilt: 0,
-    frequency_band: ''
-  });
-  const [comparison, setComparison] = useState(null);
+function healthColor(s) {
+  if (s == null) return 'var(--t2)';
+  if (s >= 70) return 'var(--green)';
+  if (s >= 45) return 'var(--yellow)';
+  return 'var(--red)';
+}
+
+export default function CellManagement() {
+  const [sites,   setSites]   = useState([]);
+  const [total,   setTotal]   = useState(0);
+  const [pages,   setPages]   = useState(1);
+  const [page,    setPage]    = useState(1);
+  const [tech,    setTech]    = useState('all');
+  const [health,  setHealth]  = useState('all');
+  const [search,  setSearch]  = useState('');
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchCellData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cellName]);
+  const fetchSites = useCallback(() => {
+    setLoading(true);
+    const p = new URLSearchParams({ page, limit: 50 });
+    if (tech   !== 'all') p.set('technology', tech);
+    if (health !== 'all') p.set('health', health);
+    if (search)           p.set('search', search);
+    axios.get(`${API}/sites?${p}`)
+      .then(r => { setSites(r.data.sites || []); setTotal(r.data.total || 0); setPages(r.data.pages || 1); })
+      .catch(() => setSites([]))
+      .finally(() => setLoading(false));
+  }, [page, tech, health, search]);
 
-  const fetchCellData = async () => {
-    try {
-      const response = await axios.get(`${API_URL}/cell-locations`);
-      const cell = response.data.find(c => c.cell_name === cellName);
-      
-      if (cell) {
-        setCellData(cell);
-        const config = {
-          signal_power: cell.signal_power || 20,
-          tilt: cell.tilt || 6,
-          frequency_band: cell.frequency_band || '1800'
-        };
-        setOriginalConfig(config);
-        setNewConfig(config);
-      }
-      setLoading(false);
-    } catch (error) {
-      console.error('Error fetching cell data:', error);
-      setLoading(false);
-    }
-  };
+  useEffect(() => { fetchSites(); }, [fetchSites]);
 
-  const handleConfigChange = (param, value) => {
-    setNewConfig(prev => ({
-      ...prev,
-      [param]: value
-    }));
-  };
+  const changeFilter = (fn) => { fn(); setPage(1); };
 
-  const calculateImpact = () => {
-    if (!cellData || !originalConfig) return;
-
-    const changes = [];
-    let scoreChange = 0;
-
-    // Signal Power Impact
-    if (newConfig.signal_power !== originalConfig.signal_power) {
-      const powerDiff = newConfig.signal_power - originalConfig.signal_power;
-      if (powerDiff > 0) {
-        changes.push(`Signal power increased by ${powerDiff} dBm - Coverage will improve`);
-        scoreChange += 5;
-      } else {
-        changes.push(`Signal power decreased by ${Math.abs(powerDiff)} dBm - Coverage will reduce`);
-        scoreChange -= 5;
-      }
-    }
-
-    // Tilt Impact
-    if (newConfig.tilt !== originalConfig.tilt) {
-      const tiltDiff = newConfig.tilt - originalConfig.tilt;
-      const absDiff = Math.abs(tiltDiff);
-      
-      if (tiltDiff > 0) {
-        changes.push(`Tilt adjusted by ${absDiff}° downtilt - Coverage focused closer, improved signal at cell edge`);
-        if (tiltDiff > 3) {
-          changes.push('Significant downtilt may reduce coverage area');
-          scoreChange -= 2;
-        } else {
-          scoreChange += 3;
-        }
-      } else {
-        changes.push(`Tilt adjusted by ${absDiff}° uptilt - Coverage extended further, may impact nearby cells`);
-        if (Math.abs(tiltDiff) > 3) {
-          changes.push('Significant uptilt may cause interference with neighboring cells');
-          scoreChange -= 2;
-        } else {
-          scoreChange += 2;
-        }
-      }
-    }
-
-    // Frequency Band Impact
-    if (newConfig.frequency_band !== originalConfig.frequency_band) {
-      changes.push(`Frequency band changed to ${newConfig.frequency_band} MHz`);
-      const newFreq = parseInt(newConfig.frequency_band);
-      const oldFreq = parseInt(originalConfig.frequency_band);
-      
-      if (newFreq > oldFreq) {
-        changes.push('Higher frequency - Better capacity, shorter range');
-        scoreChange += 2;
-      } else {
-        changes.push('Lower frequency - Better coverage, lower capacity');
-        scoreChange += 3;
-      }
-    }
-
-    // Calculate expected performance
-    const currentPerformance = calculatePerformanceScore(cellData);
-    const expectedPerformance = currentPerformance + scoreChange;
-
-    setComparison({
-      changes,
-      currentScore: currentPerformance,
-      expectedScore: expectedPerformance,
-      recommendation: expectedPerformance > currentPerformance ? 'Better' : expectedPerformance < currentPerformance ? 'Worse' : 'Neutral'
-    });
-  };
-
-  const calculatePerformanceScore = (cell) => {
-    // Score calculation based on the same logic as cell state
-    // State logic:
-    // - POOR: resource_blocks > 90 OR active_users > 4 OR throughput < 4000
-    // - WARNING: resource_blocks > 80 OR active_users > 1 OR throughput < 10000
-    // - GOOD: otherwise
-    
-    let score = 100; // Start with perfect score
-    
-    // Throughput scoring (0-40 points deduction)
-    if (cell.throughput < 4000) {
-      score -= 40; // Critical - POOR state
-    } else if (cell.throughput < 10000) {
-      score -= 20; // WARNING state
-    } else if (cell.throughput < 15000) {
-      score -= 10; // Room for improvement
-    }
-    // else: Good throughput (>= 15000), no deduction
-
-    // Resource blocks scoring (0-40 points deduction)
-    if (cell.resource_blocks > 90) {
-      score -= 40; // Critical - POOR state
-    } else if (cell.resource_blocks > 80) {
-      score -= 20; // WARNING state
-    } else if (cell.resource_blocks > 70) {
-      score -= 10; // Getting busy
-    }
-    // else: Good resource usage (<= 70), no deduction
-
-    // Active users scoring (0-20 points deduction)
-    if (cell.active_users > 4) {
-      score -= 20; // Critical - POOR state
-    } else if (cell.active_users > 1) {
-      score -= 10; // WARNING state
-    }
-    // else: Low active users (<= 1), no deduction
-
-    return Math.max(0, score); // Ensure score doesn't go below 0
-  };
-
-  if (loading) {
-    return <div className="cell-management loading">Loading cell data...</div>;
-  }
-
-  if (!cellData) {
-    return <div className="cell-management error">Cell not found</div>;
-  }
+  // Summary stats computed from loaded page
+  const g4Sites = sites.filter(s => s.technology === '4G').length;
+  const g5Sites = sites.filter(s => s.technology === '5G').length;
+  const goodSites  = sites.filter(s => s.health_status === 'Good').length;
+  const alertSites = sites.filter(s => s.health_status === 'Alert').length;
 
   return (
-    <div className="cell-management">
-      <div className="management-header">
-        <button className="back-button" onClick={() => navigate('/')}>
-          ← Back to Dashboard
-        </button>
-        <h1>Manage Cell: {cellName}</h1>
+    <div className="page">
+      <div className="page-header flex-between">
+        <div>
+          <h1 className="page-title">Site Management</h1>
+          <p className="page-sub">{total.toLocaleString()} sites · latest snapshot</p>
+        </div>
+        <div className="flex-center gap-1">
+          <span className="badge badge-4g">{g4Sites} 4G sites</span>
+          <span className="badge badge-5g">{g5Sites} 5G sites</span>
+          {alertSites > 0 && <span className="badge badge-alert">{alertSites} alert</span>}
+          {goodSites  > 0 && <span className="badge badge-good">{goodSites} good</span>}
+        </div>
       </div>
 
-      <div className="management-content">
-        {/* Current Status */}
-        <div className="status-card">
-          <h2>Current Status</h2>
-          <div className="status-grid">
-            <div className="status-item">
-              <span className="label">State:</span>
-              <span className={`value state-${cellData.state}`}>
-                {cellData.state.toUpperCase()}
-              </span>
-            </div>
-            <div className="status-item">
-              <span className="label">Throughput:</span>
-              <span className="value">{Math.round(cellData.throughput)} kbps</span>
-            </div>
-            <div className="status-item">
-              <span className="label">Active Users:</span>
-              <span className="value">{cellData.active_users}</span>
-            </div>
-            <div className="status-item">
-              <span className="label">Resource Load:</span>
-              <span className="value">{cellData.resource_blocks?.toFixed(1)}%</span>
-            </div>
-            <div className="status-item">
-              <span className="label">Performance Score:</span>
-              <span className="value score">{calculatePerformanceScore(cellData)}/100</span>
+      {/* Filter bar */}
+      <div className="filter-bar">
+        <input
+          className="input"
+          placeholder="Search site name…"
+          value={search}
+          onChange={e => changeFilter(() => setSearch(e.target.value))}
+          style={{ width: 220 }}
+        />
+        <select className="select" value={tech} onChange={e => changeFilter(() => setTech(e.target.value))}>
+          <option value="all">All Technologies</option>
+          <option value="4G">4G</option>
+          <option value="5G">5G</option>
+        </select>
+        <select className="select" value={health} onChange={e => changeFilter(() => setHealth(e.target.value))}>
+          <option value="all">All Health Status</option>
+          <option value="Alert">Alert</option>
+          <option value="Watch">Watch</option>
+          <option value="Good">Good</option>
+        </select>
+        <button className="btn btn-ghost btn-sm" onClick={() => changeFilter(() => { setTech('all'); setHealth('all'); setSearch(''); })}>
+          Reset
+        </button>
+      </div>
+
+      {loading ? <Spinner label="Loading sites…" /> : (
+        <>
+          <div className="card" style={{ padding: 0 }}>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Site Name</th>
+                    <th>Tech</th>
+                    <th>Health</th>
+                    <th>Health Score</th>
+                    <th>Avg Throughput</th>
+                    <th>Avg Users</th>
+                    <th>PRB Load</th>
+                    <th>Congestion</th>
+                    <th>Traffic</th>
+                    <th>Flags</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sites.length === 0 ? (
+                    <tr><td colSpan={10} style={{ textAlign: 'center', padding: '2rem', color: 'var(--t3)' }}>No sites match the current filters.</td></tr>
+                  ) : sites.map((s, i) => {
+                    const flagCount = [s.severe_congestion_flag, s.high_congestion_flag, s.high_drop_rate_flag, s.low_throughput_flag, s.poor_quality_flag, s.low_data_quality_flag].filter(Boolean).length;
+                    return (
+                      <tr key={i}>
+                        <td className="mono">{s.site_name}</td>
+                        <td><span className={`badge badge-${(s.technology || '').toLowerCase()}`}>{s.technology}</span></td>
+                        <td><span className={`badge badge-${(s.health_status || 'watch').toLowerCase()}`}>{s.health_status || '—'}</span></td>
+                        <td>
+                          <div className="flex-center gap-05">
+                            <span style={{ fontWeight: 700, color: healthColor(s.avg_health_score) }}>{s.avg_health_score ?? '—'}</span>
+                            <div style={{ width: 50, height: 4, background: 'var(--border)', borderRadius: 2, overflow: 'hidden' }}>
+                              <div style={{ width: `${Math.min(100, s.avg_health_score || 0)}%`, height: '100%', background: healthColor(s.avg_health_score), borderRadius: 2 }} />
+                            </div>
+                          </div>
+                        </td>
+                        <td>{s.avg_throughput_kbps != null ? `${Math.round(s.avg_throughput_kbps / 1000)} Mbps` : '—'}</td>
+                        <td>{s.avg_active_users ?? '—'}</td>
+                        <td>{s.avg_prb_dl != null ? `${s.avg_prb_dl}%` : '—'}</td>
+                        <td>
+                          {s.congestion_score != null ? (
+                            <span style={{ color: s.congestion_score >= 70 ? 'var(--red)' : s.congestion_score >= 45 ? 'var(--yellow)' : 'var(--green)', fontWeight: 700 }}>
+                              {s.congestion_score}
+                            </span>
+                          ) : '—'}
+                        </td>
+                        <td>{s.sum_traffic_gb != null ? `${s.sum_traffic_gb} GB` : '—'}</td>
+                        <td>
+                          {flagCount > 0
+                            ? <span className="badge badge-alert">{flagCount} flag{flagCount > 1 ? 's' : ''}</span>
+                            : <span className="badge badge-good">Clean</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
-        </div>
 
-        {/* Configuration and Comparison Grid */}
-        <div className="config-comparison-grid">
-          {/* Configuration Panel */}
-          <div className="config-card">
-            <h2>Adjust Configuration</h2>
-            
-            <div className="config-controls">
-              <div className="control-group">
-                <label>Signal Power (dBm)</label>
-                <input
-                  type="range"
-                  min="10"
-                  max="30"
-                  value={newConfig.signal_power}
-                  onChange={(e) => handleConfigChange('signal_power', parseFloat(e.target.value))}
-                />
-                <span className="value-display">{newConfig.signal_power} dBm</span>
-              </div>
-
-              <div className="control-group">
-                <label>Antenna Tilt (degrees)</label>
-                <div className="tilt-display">
-                  <span className={`tilt-label ${newConfig.tilt < 6 ? 'uptilt' : newConfig.tilt > 6 ? 'downtilt' : 'neutral'}`}>
-                    {newConfig.tilt < 6 ? `${(6 - newConfig.tilt).toFixed(1)}° Uptilt` : 
-                     newConfig.tilt > 6 ? `${(newConfig.tilt - 6).toFixed(1)}° Downtilt` : 
-                     'Neutral (6°)'}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="12"
-                  step="0.5"
-                  value={newConfig.tilt}
-                  onChange={(e) => handleConfigChange('tilt', parseFloat(e.target.value))}
-                />
-                <div className="tilt-range-labels">
-                  <span>0° (Max Uptilt)</span>
-                  <span>6° (Neutral)</span>
-                  <span>12° (Max Downtilt)</span>
-                </div>
-              </div>
-
-              <div className="control-group">
-                <label>Frequency Band (MHz)</label>
-                <select
-                  value={newConfig.frequency_band}
-                  onChange={(e) => handleConfigChange('frequency_band', e.target.value)}
-                >
-                  <option value="800">800 (Band 20)</option>
-                  <option value="1800">1800 (Band 3)</option>
-                  <option value="2100">2100 (Band 1)</option>
-                </select>
-              </div>
-            </div>
-
-            <button className="analyze-button" onClick={calculateImpact}>
-              Analyze Impact
-            </button>
-          </div>
-
-          {/* Comparison Results */}
-          {comparison ? (
-            <div className="comparison-card">
-              <h2>Impact Analysis</h2>
-              
-              <div className="comparison-scores">
-                <div className="score-item">
-                  <span className="label">Current Score</span>
-                  <span className="score current">{comparison.currentScore}/100</span>
-                </div>
-                <div className="score-arrow">→</div>
-                <div className="score-item">
-                  <span className="label">Expected Score</span>
-                  <span className={`score expected ${comparison.recommendation.toLowerCase()}`}>
-                    {comparison.expectedScore}/100
-                  </span>
-                </div>
-              </div>
-
-              <div className={`recommendation ${comparison.recommendation.toLowerCase()}`}>
-                <h3>Recommendation: {comparison.recommendation}</h3>
-              </div>
-
-              <div className="changes-list">
-                <h4>Expected Changes:</h4>
-                <ul>
-                  {comparison.changes.map((change, index) => (
-                    <li key={index}>{change}</li>
-                  ))}
-                </ul>
-              </div>
-
-              <button className="apply-button">
-                Apply Configuration
-              </button>
-            </div>
-          ) : (
-            <div className="comparison-card empty">
-              <h2>Impact Analysis</h2>
-              <div className="empty-state">
-                <p>Adjust configuration parameters and click "Analyze Impact" to see the predicted results.</p>
-              </div>
+          {/* Pagination */}
+          {pages > 1 && (
+            <div className="pagination">
+              <button className="pg-btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>‹ Prev</button>
+              {Array.from({ length: Math.min(pages, 7) }, (_, i) => {
+                const pg = page <= 4 ? i + 1 : page + i - 3;
+                if (pg < 1 || pg > pages) return null;
+                return <button key={pg} className={`pg-btn${pg === page ? ' active' : ''}`} onClick={() => setPage(pg)}>{pg}</button>;
+              })}
+              <button className="pg-btn" disabled={page >= pages} onClick={() => setPage(p => p + 1)}>Next ›</button>
+              <span className="xs t3">of {pages} pages</span>
             </div>
           )}
-        </div>
-      </div>
+        </>
+      )}
     </div>
   );
-};
-
-export default CellManagement;
+}

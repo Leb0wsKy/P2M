@@ -1,0 +1,854 @@
+{
+  "generated_at": "2026-05-09T17:19:43.560118",
+  "summary": {
+    "total_checks": 104,
+    "passed": 104,
+    "failed": 0,
+    "warnings": 0
+  },
+  "passed_checks": [
+    "File exists: processed/4g_normalized.parquet",
+    "File exists: processed/5g_normalized.parquet",
+    "File exists: processed/all_tech_normalized.parquet",
+    "File exists: processed/normalization_stats.json",
+    "File exists: processed/normalization_report.md",
+    "File exists: aggregates/cell_hourly_kpis.parquet",
+    "File exists: aggregates/cell_daily_kpis.parquet",
+    "File exists: aggregates/site_hourly_kpis.parquet",
+    "File exists: aggregates/site_daily_kpis.parquet",
+    "File exists: aggregates/technology_hourly_kpis.parquet",
+    "File exists: aggregates/technology_daily_kpis.parquet",
+    "File exists: aggregates/latest_cell_snapshot.parquet",
+    "File exists: aggregates/kpi_aggregate_report.md",
+    "File exists: aggregates/kpi_aggregate_stats.json",
+    "[all_tech_normalized] Non-empty: 17,922,078 rows, 26 columns",
+    "[all_tech_normalized] All required columns present",
+    "[all_tech_normalized] All 17,922,078 timestamp values are valid",
+    "[all_tech_normalized] Technology values valid: {'4G', '5G'}",
+    "[all_tech_normalized] Column 'prb_dl': all values in 0-100 range (or null)",
+    "[all_tech_normalized] Column 'prb_ul': all values in 0-100 range (or null)",
+    "[all_tech_normalized] Column 'drop_rate': all values in 0-100 range (or null)",
+    "[all_tech_normalized] Column 'rrc_success_rate': all values in 0-100 range (or null)",
+    "[all_tech_normalized] Column 'erab_setup_success_rate': all values in 0-100 range (or null)",
+    "[all_tech_normalized] Column 'handover_success_rate': all values in 0-100 range (or null)",
+    "[all_tech_normalized] Column 'data_quality_score': all values in 0-100 range (or null)",
+    "[all_tech_normalized] Column 'cqi': all values in 0-15 range (or null)",
+    "[all_tech_normalized] Column 'dl_traffic_gb': no negative values (or null)",
+    "[all_tech_normalized] Column 'ul_traffic_gb': no negative values (or null)",
+    "[all_tech_normalized] Column 'total_traffic_gb': no negative values (or null)",
+    "[all_tech_normalized] Column 'dl_user_throughput_kbps': no negative values (or null)",
+    "[all_tech_normalized] Column 'ul_user_throughput_kbps': no negative values (or null)",
+    "[all_tech_normalized] Column 'dl_throughput_kbps': no negative values (or null)",
+    "[all_tech_normalized] Column 'ul_throughput_kbps': no negative values (or null)",
+    "[all_tech_normalized] Column 'active_users': no negative values (or null)",
+    "[all_tech_normalized] Column 'delay_ms': no negative values (or null)",
+    "[all_tech_normalized] No footer rows detected",
+    "[all_tech_normalized] Column 'data_quality_score': all values in valid range 0-100 (or null)",
+    "[4g_normalized] Non-empty: 16,063,681 rows, 26 columns",
+    "[4g_normalized] All 16,063,681 timestamp values are valid",
+    "[4g_normalized] Column 'prb_dl': all values in 0-100 range (or null)",
+    "[4g_normalized] Column 'prb_ul': all values in 0-100 range (or null)",
+    "[4g_normalized] Column 'drop_rate': all values in 0-100 range (or null)",
+    "[4g_normalized] Column 'rrc_success_rate': all values in 0-100 range (or null)",
+    "[4g_normalized] Column 'erab_setup_success_rate': all values in 0-100 range (or null)",
+    "[4g_normalized] Column 'handover_success_rate': all values in 0-100 range (or null)",
+    "[4g_normalized] Column 'data_quality_score': all values in 0-100 range (or null)",
+    "[4g_normalized] Column 'cqi': all values in 0-15 range (or null)",
+    "[4g_normalized] Column 'dl_traffic_gb': no negative values (or null)",
+    "[4g_normalized] Column 'ul_traffic_gb': no negative values (or null)",
+    "[4g_normalized] Column 'total_traffic_gb': no negative values (or null)",
+    "[4g_normalized] Column 'dl_user_throughput_kbps': no negative values (or null)",
+    "[4g_normalized] Column 'ul_user_throughput_kbps': no negative values (or null)",
+    "[4g_normalized] Column 'dl_throughput_kbps': no negative values (or null)",
+    "[4g_normalized] Column 'ul_throughput_kbps': no negative values (or null)",
+    "[4g_normalized] Column 'active_users': no negative values (or null)",
+    "[4g_normalized] Column 'delay_ms': no negative values (or null)",
+    "[4g_normalized] No footer rows detected",
+    "[5g_normalized] Non-empty: 1,858,397 rows, 24 columns",
+    "[5g_normalized] All 1,858,397 timestamp values are valid",
+    "[5g_normalized] Column 'prb_dl': all values in 0-100 range (or null)",
+    "[5g_normalized] Column 'prb_ul': all values in 0-100 range (or null)",
+    "[5g_normalized] Column 'drop_rate': all values in 0-100 range (or null)",
+    "[5g_normalized] Column 'setup_success_rate': all values in 0-100 range (or null)",
+    "[5g_normalized] Column 'inter_sgnb_pscell_change_sr': all values in 0-100 range (or null)",
+    "[5g_normalized] Column 'intra_sgnb_pscell_change_sr': all values in 0-100 range (or null)",
+    "[5g_normalized] Column 'uplink_bler': all values in 0-100 range (or null)",
+    "[5g_normalized] Column 'data_quality_score': all values in 0-100 range (or null)",
+    "[5g_normalized] Column 'cqi': all values in 0-15 range (or null)",
+    "[5g_normalized] Column 'dl_traffic_gb': no negative values (or null)",
+    "[5g_normalized] Column 'ul_traffic_gb': no negative values (or null)",
+    "[5g_normalized] Column 'total_traffic_gb': no negative values (or null)",
+    "[5g_normalized] Column 'dl_user_throughput_kbps': no negative values (or null)",
+    "[5g_normalized] Column 'ul_user_throughput_kbps': no negative values (or null)",
+    "[5g_normalized] Column 'active_users': no negative values (or null)",
+    "[5g_normalized] Column 'delay_ms': no negative values (or null)",
+    "[5g_normalized] No footer rows detected",
+    "[cell_hourly] Non-empty: 17,909,111 rows, 43 columns",
+    "[cell_hourly] All 17,909,111 timestamp values are valid",
+    "[cell_hourly] Technology values valid: {'4G', '5G'}",
+    "[cell_hourly] Column 'avg_data_quality_score': all values in valid range 0-100 (or null)",
+    "[cell_daily] Non-empty: 757,457 rows, 43 columns",
+    "[cell_daily] All 757,457 timestamp values are valid",
+    "[cell_daily] Technology values valid: {'4G', '5G'}",
+    "[cell_daily] Column 'avg_data_quality_score': all values in valid range 0-100 (or null)",
+    "[site_hourly] Non-empty: 2,092,439 rows, 42 columns",
+    "[site_hourly] All 2,092,439 timestamp values are valid",
+    "[site_hourly] Technology values valid: {'4G', '5G'}",
+    "[site_hourly] Column 'avg_data_quality_score': all values in valid range 0-100 (or null)",
+    "[site_daily] Non-empty: 88,565 rows, 42 columns",
+    "[site_daily] All 88,565 timestamp values are valid",
+    "[site_daily] Technology values valid: {'4G', '5G'}",
+    "[site_daily] Column 'avg_data_quality_score': all values in valid range 0-100 (or null)",
+    "[technology_hourly] Non-empty: 1,472 rows, 41 columns",
+    "[technology_hourly] All 1,472 timestamp values are valid",
+    "[technology_hourly] Technology values valid: {'4G', '5G'}",
+    "[technology_hourly] Column 'avg_data_quality_score': all values in valid range 0-100 (or null)",
+    "[technology_daily] Non-empty: 62 rows, 41 columns",
+    "[technology_daily] All 62 timestamp values are valid",
+    "[technology_daily] Technology values valid: {'4G', '5G'}",
+    "[technology_daily] Column 'avg_data_quality_score': all values in valid range 0-100 (or null)",
+    "[latest_cell_snapshot] Non-empty: 33,381 rows, 28 columns",
+    "[latest_cell_snapshot] All 33,381 rows are unique per (technology, cell_name)",
+    "[latest_cell_snapshot] All 33,381 timestamp values are valid",
+    "[latest_cell_snapshot] Technology values valid: {'4G', '5G'}"
+  ],
+  "failed_checks": [],
+  "warnings": [],
+  "file_stats": {
+    "all_tech_normalized": {
+      "path": "Data\\processed\\all_tech_normalized.parquet",
+      "rows": 17922078,
+      "columns": 26,
+      "column_names": [
+        "timestamp",
+        "technology",
+        "site_name",
+        "cell_name",
+        "local_cell_id",
+        "fdd_tdd",
+        "integrity",
+        "cqi",
+        "prb_dl",
+        "prb_ul",
+        "active_users",
+        "dl_traffic_gb",
+        "ul_traffic_gb",
+        "total_traffic_gb",
+        "dl_throughput_kbps",
+        "dl_user_throughput_kbps",
+        "ul_throughput_kbps",
+        "ul_user_throughput_kbps",
+        "drop_rate",
+        "rrc_success_rate",
+        "erab_setup_success_rate",
+        "handover_success_rate",
+        "interference",
+        "delay_ms",
+        "missing_critical_kpi_count",
+        "data_quality_score"
+      ],
+      "date_range": {
+        "min": "2026-03-21 00:00:00",
+        "max": "2026-04-20 16:00:00"
+      },
+      "technology_counts": {
+        "4G": 16063681,
+        "5G": 1858397
+      },
+      "null_summary": {
+        "prb_dl": {
+          "null_count": 2103425,
+          "null_pct": 11.74
+        },
+        "active_users": {
+          "null_count": 451797,
+          "null_pct": 2.52
+        },
+        "dl_user_throughput_kbps": {
+          "null_count": 2282540,
+          "null_pct": 12.74
+        },
+        "cqi": {
+          "null_count": 2218757,
+          "null_pct": 12.38
+        },
+        "total_traffic_gb": {
+          "null_count": 451899,
+          "null_pct": 2.52
+        },
+        "drop_rate": {
+          "null_count": 2267805,
+          "null_pct": 12.65
+        }
+      }
+    },
+    "4g_normalized": {
+      "path": "Data\\processed\\4g_normalized.parquet",
+      "rows": 16063681,
+      "columns": 26,
+      "column_names": [
+        "timestamp",
+        "technology",
+        "site_name",
+        "cell_name",
+        "local_cell_id",
+        "fdd_tdd",
+        "integrity",
+        "cqi",
+        "prb_dl",
+        "prb_ul",
+        "active_users",
+        "dl_traffic_gb",
+        "ul_traffic_gb",
+        "total_traffic_gb",
+        "dl_throughput_kbps",
+        "dl_user_throughput_kbps",
+        "ul_throughput_kbps",
+        "ul_user_throughput_kbps",
+        "drop_rate",
+        "rrc_success_rate",
+        "erab_setup_success_rate",
+        "handover_success_rate",
+        "interference",
+        "delay_ms",
+        "missing_critical_kpi_count",
+        "data_quality_score"
+      ],
+      "date_range": {
+        "min": "2026-03-21 00:00:00",
+        "max": "2026-04-20 16:00:00"
+      },
+      "null_summary": {
+        "prb_dl": {
+          "null_count": 2046767,
+          "null_pct": 12.74
+        },
+        "active_users": {
+          "null_count": 451797,
+          "null_pct": 2.81
+        },
+        "dl_user_throughput_kbps": {
+          "null_count": 2173845,
+          "null_pct": 13.53
+        },
+        "cqi": {
+          "null_count": 2137154,
+          "null_pct": 13.3
+        },
+        "total_traffic_gb": {
+          "null_count": 451797,
+          "null_pct": 2.81
+        },
+        "drop_rate": {
+          "null_count": 2181001,
+          "null_pct": 13.58
+        }
+      }
+    },
+    "5g_normalized": {
+      "path": "Data\\processed\\5g_normalized.parquet",
+      "rows": 1858397,
+      "columns": 24,
+      "column_names": [
+        "timestamp",
+        "technology",
+        "site_name",
+        "cell_name",
+        "nr_cell_id",
+        "integrity",
+        "cqi",
+        "prb_dl",
+        "prb_ul",
+        "active_users",
+        "dl_traffic_gb",
+        "ul_traffic_gb",
+        "total_traffic_gb",
+        "dl_user_throughput_kbps",
+        "ul_user_throughput_kbps",
+        "drop_rate",
+        "setup_success_rate",
+        "inter_sgnb_pscell_change_sr",
+        "intra_sgnb_pscell_change_sr",
+        "interference",
+        "delay_ms",
+        "uplink_bler",
+        "missing_critical_kpi_count",
+        "data_quality_score"
+      ],
+      "date_range": {
+        "min": "2026-03-21 00:00:00",
+        "max": "2026-04-20 14:00:00"
+      },
+      "null_summary": {
+        "prb_dl": {
+          "null_count": 56658,
+          "null_pct": 3.05
+        },
+        "active_users": {
+          "null_count": 0,
+          "null_pct": 0.0
+        },
+        "dl_user_throughput_kbps": {
+          "null_count": 108695,
+          "null_pct": 5.85
+        },
+        "cqi": {
+          "null_count": 81603,
+          "null_pct": 4.39
+        },
+        "total_traffic_gb": {
+          "null_count": 102,
+          "null_pct": 0.01
+        },
+        "drop_rate": {
+          "null_count": 86804,
+          "null_pct": 4.67
+        }
+      }
+    },
+    "cell_hourly": {
+      "path": "Data\\aggregates\\cell_hourly_kpis.parquet",
+      "rows": 17909111,
+      "columns": 43,
+      "column_names": [
+        "technology",
+        "timestamp",
+        "site_name",
+        "cell_name",
+        "sum_dl_traffic_gb",
+        "sum_ul_traffic_gb",
+        "sum_total_traffic_gb",
+        "avg_prb_dl",
+        "p95_prb_dl",
+        "max_prb_dl",
+        "avg_prb_ul",
+        "p95_prb_ul",
+        "avg_active_users",
+        "p95_active_users",
+        "max_active_users",
+        "avg_dl_user_throughput_kbps",
+        "p05_dl_user_throughput_kbps",
+        "p50_dl_user_throughput_kbps",
+        "avg_ul_user_throughput_kbps",
+        "avg_cqi",
+        "p05_cqi",
+        "avg_interference",
+        "avg_rrc_success_rate",
+        "avg_erab_setup_success_rate",
+        "avg_handover_success_rate",
+        "avg_drop_rate",
+        "avg_delay_ms",
+        "p95_delay_ms",
+        "avg_data_quality_score",
+        "row_count",
+        "congestion_score",
+        "congestion_label",
+        "user_experience_score",
+        "efficiency_score",
+        "reliability_score",
+        "composite_health_score",
+        "health_status",
+        "low_data_quality_flag",
+        "high_congestion_flag",
+        "severe_congestion_flag",
+        "low_throughput_flag",
+        "high_drop_rate_flag",
+        "poor_quality_flag"
+      ],
+      "date_range": {
+        "min": "2026-03-21 00:00:00",
+        "max": "2026-04-20 16:00:00"
+      },
+      "technology_counts": {
+        "4G": 16050714,
+        "5G": 1858397
+      },
+      "null_summary": {
+        "avg_prb_dl": {
+          "null_count": 2102846,
+          "null_pct": 11.74
+        },
+        "avg_active_users": {
+          "null_count": 451509,
+          "null_pct": 2.52
+        },
+        "avg_dl_user_throughput_kbps": {
+          "null_count": 2281950,
+          "null_pct": 12.74
+        },
+        "avg_cqi": {
+          "null_count": 2218169,
+          "null_pct": 12.39
+        },
+        "sum_total_traffic_gb": {
+          "null_count": 451611,
+          "null_pct": 2.52
+        },
+        "avg_drop_rate": {
+          "null_count": 2267040,
+          "null_pct": 12.66
+        }
+      }
+    },
+    "cell_daily": {
+      "path": "Data\\aggregates\\cell_daily_kpis.parquet",
+      "rows": 757457,
+      "columns": 43,
+      "column_names": [
+        "technology",
+        "date",
+        "site_name",
+        "cell_name",
+        "sum_dl_traffic_gb",
+        "sum_ul_traffic_gb",
+        "sum_total_traffic_gb",
+        "avg_prb_dl",
+        "p95_prb_dl",
+        "max_prb_dl",
+        "avg_prb_ul",
+        "p95_prb_ul",
+        "avg_active_users",
+        "p95_active_users",
+        "max_active_users",
+        "avg_dl_user_throughput_kbps",
+        "p05_dl_user_throughput_kbps",
+        "p50_dl_user_throughput_kbps",
+        "avg_ul_user_throughput_kbps",
+        "avg_cqi",
+        "p05_cqi",
+        "avg_interference",
+        "avg_rrc_success_rate",
+        "avg_erab_setup_success_rate",
+        "avg_handover_success_rate",
+        "avg_drop_rate",
+        "avg_delay_ms",
+        "p95_delay_ms",
+        "avg_data_quality_score",
+        "row_count",
+        "congestion_score",
+        "congestion_label",
+        "user_experience_score",
+        "efficiency_score",
+        "reliability_score",
+        "composite_health_score",
+        "health_status",
+        "low_data_quality_flag",
+        "high_congestion_flag",
+        "severe_congestion_flag",
+        "low_throughput_flag",
+        "high_drop_rate_flag",
+        "poor_quality_flag"
+      ],
+      "date_range": {
+        "min": "2026-03-21 00:00:00",
+        "max": "2026-04-20 00:00:00"
+      },
+      "technology_counts": {
+        "4G": 678500,
+        "5G": 78957
+      },
+      "null_summary": {
+        "avg_prb_dl": {
+          "null_count": 88287,
+          "null_pct": 11.66
+        },
+        "avg_active_users": {
+          "null_count": 18832,
+          "null_pct": 2.49
+        },
+        "avg_dl_user_throughput_kbps": {
+          "null_count": 89098,
+          "null_pct": 11.76
+        },
+        "avg_cqi": {
+          "null_count": 88745,
+          "null_pct": 11.72
+        },
+        "sum_total_traffic_gb": {
+          "null_count": 18832,
+          "null_pct": 2.49
+        },
+        "avg_drop_rate": {
+          "null_count": 89084,
+          "null_pct": 11.76
+        }
+      }
+    },
+    "site_hourly": {
+      "path": "Data\\aggregates\\site_hourly_kpis.parquet",
+      "rows": 2092439,
+      "columns": 42,
+      "column_names": [
+        "technology",
+        "timestamp",
+        "site_name",
+        "sum_dl_traffic_gb",
+        "sum_ul_traffic_gb",
+        "sum_total_traffic_gb",
+        "avg_prb_dl",
+        "p95_prb_dl",
+        "max_prb_dl",
+        "avg_prb_ul",
+        "p95_prb_ul",
+        "avg_active_users",
+        "p95_active_users",
+        "max_active_users",
+        "avg_dl_user_throughput_kbps",
+        "p05_dl_user_throughput_kbps",
+        "p50_dl_user_throughput_kbps",
+        "avg_ul_user_throughput_kbps",
+        "avg_cqi",
+        "p05_cqi",
+        "avg_interference",
+        "avg_rrc_success_rate",
+        "avg_erab_setup_success_rate",
+        "avg_handover_success_rate",
+        "avg_drop_rate",
+        "avg_delay_ms",
+        "p95_delay_ms",
+        "avg_data_quality_score",
+        "row_count",
+        "congestion_score",
+        "congestion_label",
+        "user_experience_score",
+        "efficiency_score",
+        "reliability_score",
+        "composite_health_score",
+        "health_status",
+        "low_data_quality_flag",
+        "high_congestion_flag",
+        "severe_congestion_flag",
+        "low_throughput_flag",
+        "high_drop_rate_flag",
+        "poor_quality_flag"
+      ],
+      "date_range": {
+        "min": "2026-03-21 00:00:00",
+        "max": "2026-04-20 16:00:00"
+      },
+      "technology_counts": {
+        "4G": 1516946,
+        "5G": 575493
+      },
+      "null_summary": {
+        "avg_prb_dl": {
+          "null_count": 63656,
+          "null_pct": 3.04
+        },
+        "avg_active_users": {
+          "null_count": 42284,
+          "null_pct": 2.02
+        },
+        "avg_dl_user_throughput_kbps": {
+          "null_count": 66749,
+          "null_pct": 3.19
+        },
+        "avg_cqi": {
+          "null_count": 64997,
+          "null_pct": 3.11
+        },
+        "sum_total_traffic_gb": {
+          "null_count": 42318,
+          "null_pct": 2.02
+        },
+        "avg_drop_rate": {
+          "null_count": 65087,
+          "null_pct": 3.11
+        }
+      }
+    },
+    "site_daily": {
+      "path": "Data\\aggregates\\site_daily_kpis.parquet",
+      "rows": 88565,
+      "columns": 42,
+      "column_names": [
+        "technology",
+        "date",
+        "site_name",
+        "sum_dl_traffic_gb",
+        "sum_ul_traffic_gb",
+        "sum_total_traffic_gb",
+        "avg_prb_dl",
+        "p95_prb_dl",
+        "max_prb_dl",
+        "avg_prb_ul",
+        "p95_prb_ul",
+        "avg_active_users",
+        "p95_active_users",
+        "max_active_users",
+        "avg_dl_user_throughput_kbps",
+        "p05_dl_user_throughput_kbps",
+        "p50_dl_user_throughput_kbps",
+        "avg_ul_user_throughput_kbps",
+        "avg_cqi",
+        "p05_cqi",
+        "avg_interference",
+        "avg_rrc_success_rate",
+        "avg_erab_setup_success_rate",
+        "avg_handover_success_rate",
+        "avg_drop_rate",
+        "avg_delay_ms",
+        "p95_delay_ms",
+        "avg_data_quality_score",
+        "row_count",
+        "congestion_score",
+        "congestion_label",
+        "user_experience_score",
+        "efficiency_score",
+        "reliability_score",
+        "composite_health_score",
+        "health_status",
+        "low_data_quality_flag",
+        "high_congestion_flag",
+        "severe_congestion_flag",
+        "low_throughput_flag",
+        "high_drop_rate_flag",
+        "poor_quality_flag"
+      ],
+      "date_range": {
+        "min": "2026-03-21 00:00:00",
+        "max": "2026-04-20 00:00:00"
+      },
+      "technology_counts": {
+        "4G": 64116,
+        "5G": 24449
+      },
+      "null_summary": {
+        "avg_prb_dl": {
+          "null_count": 2626,
+          "null_pct": 2.97
+        },
+        "avg_active_users": {
+          "null_count": 1764,
+          "null_pct": 1.99
+        },
+        "avg_dl_user_throughput_kbps": {
+          "null_count": 2635,
+          "null_pct": 2.98
+        },
+        "avg_cqi": {
+          "null_count": 2635,
+          "null_pct": 2.98
+        },
+        "sum_total_traffic_gb": {
+          "null_count": 1764,
+          "null_pct": 1.99
+        },
+        "avg_drop_rate": {
+          "null_count": 2635,
+          "null_pct": 2.98
+        }
+      }
+    },
+    "technology_hourly": {
+      "path": "Data\\aggregates\\technology_hourly_kpis.parquet",
+      "rows": 1472,
+      "columns": 41,
+      "column_names": [
+        "technology",
+        "timestamp",
+        "sum_dl_traffic_gb",
+        "sum_ul_traffic_gb",
+        "sum_total_traffic_gb",
+        "avg_prb_dl",
+        "p95_prb_dl",
+        "max_prb_dl",
+        "avg_prb_ul",
+        "p95_prb_ul",
+        "avg_active_users",
+        "p95_active_users",
+        "max_active_users",
+        "avg_dl_user_throughput_kbps",
+        "p05_dl_user_throughput_kbps",
+        "p50_dl_user_throughput_kbps",
+        "avg_ul_user_throughput_kbps",
+        "avg_cqi",
+        "p05_cqi",
+        "avg_interference",
+        "avg_rrc_success_rate",
+        "avg_erab_setup_success_rate",
+        "avg_handover_success_rate",
+        "avg_drop_rate",
+        "avg_delay_ms",
+        "p95_delay_ms",
+        "avg_data_quality_score",
+        "row_count",
+        "congestion_score",
+        "congestion_label",
+        "user_experience_score",
+        "efficiency_score",
+        "reliability_score",
+        "composite_health_score",
+        "health_status",
+        "low_data_quality_flag",
+        "high_congestion_flag",
+        "severe_congestion_flag",
+        "low_throughput_flag",
+        "high_drop_rate_flag",
+        "poor_quality_flag"
+      ],
+      "date_range": {
+        "min": "2026-03-21 00:00:00",
+        "max": "2026-04-20 16:00:00"
+      },
+      "technology_counts": {
+        "4G": 737,
+        "5G": 735
+      },
+      "null_summary": {
+        "avg_prb_dl": {
+          "null_count": 0,
+          "null_pct": 0.0
+        },
+        "avg_active_users": {
+          "null_count": 0,
+          "null_pct": 0.0
+        },
+        "avg_dl_user_throughput_kbps": {
+          "null_count": 0,
+          "null_pct": 0.0
+        },
+        "avg_cqi": {
+          "null_count": 0,
+          "null_pct": 0.0
+        },
+        "sum_total_traffic_gb": {
+          "null_count": 0,
+          "null_pct": 0.0
+        },
+        "avg_drop_rate": {
+          "null_count": 0,
+          "null_pct": 0.0
+        }
+      }
+    },
+    "technology_daily": {
+      "path": "Data\\aggregates\\technology_daily_kpis.parquet",
+      "rows": 62,
+      "columns": 41,
+      "column_names": [
+        "technology",
+        "date",
+        "sum_dl_traffic_gb",
+        "sum_ul_traffic_gb",
+        "sum_total_traffic_gb",
+        "avg_prb_dl",
+        "p95_prb_dl",
+        "max_prb_dl",
+        "avg_prb_ul",
+        "p95_prb_ul",
+        "avg_active_users",
+        "p95_active_users",
+        "max_active_users",
+        "avg_dl_user_throughput_kbps",
+        "p05_dl_user_throughput_kbps",
+        "p50_dl_user_throughput_kbps",
+        "avg_ul_user_throughput_kbps",
+        "avg_cqi",
+        "p05_cqi",
+        "avg_interference",
+        "avg_rrc_success_rate",
+        "avg_erab_setup_success_rate",
+        "avg_handover_success_rate",
+        "avg_drop_rate",
+        "avg_delay_ms",
+        "p95_delay_ms",
+        "avg_data_quality_score",
+        "row_count",
+        "congestion_score",
+        "congestion_label",
+        "user_experience_score",
+        "efficiency_score",
+        "reliability_score",
+        "composite_health_score",
+        "health_status",
+        "low_data_quality_flag",
+        "high_congestion_flag",
+        "severe_congestion_flag",
+        "low_throughput_flag",
+        "high_drop_rate_flag",
+        "poor_quality_flag"
+      ],
+      "date_range": {
+        "min": "2026-03-21 00:00:00",
+        "max": "2026-04-20 00:00:00"
+      },
+      "technology_counts": {
+        "5G": 31,
+        "4G": 31
+      },
+      "null_summary": {
+        "avg_prb_dl": {
+          "null_count": 0,
+          "null_pct": 0.0
+        },
+        "avg_active_users": {
+          "null_count": 0,
+          "null_pct": 0.0
+        },
+        "avg_dl_user_throughput_kbps": {
+          "null_count": 0,
+          "null_pct": 0.0
+        },
+        "avg_cqi": {
+          "null_count": 0,
+          "null_pct": 0.0
+        },
+        "sum_total_traffic_gb": {
+          "null_count": 0,
+          "null_pct": 0.0
+        },
+        "avg_drop_rate": {
+          "null_count": 0,
+          "null_pct": 0.0
+        }
+      }
+    },
+    "latest_cell_snapshot": {
+      "path": "Data\\aggregates\\latest_cell_snapshot.parquet",
+      "rows": 33381,
+      "columns": 28,
+      "column_names": [
+        "timestamp",
+        "technology",
+        "site_name",
+        "cell_name",
+        "local_cell_id",
+        "fdd_tdd",
+        "integrity",
+        "cqi",
+        "prb_dl",
+        "prb_ul",
+        "active_users",
+        "dl_traffic_gb",
+        "ul_traffic_gb",
+        "total_traffic_gb",
+        "dl_throughput_kbps",
+        "dl_user_throughput_kbps",
+        "ul_throughput_kbps",
+        "ul_user_throughput_kbps",
+        "drop_rate",
+        "rrc_success_rate",
+        "erab_setup_success_rate",
+        "handover_success_rate",
+        "interference",
+        "delay_ms",
+        "missing_critical_kpi_count",
+        "data_quality_score",
+        "hour_bucket",
+        "day_bucket"
+      ],
+      "date_range": {
+        "min": "2026-03-22 11:00:00",
+        "max": "2026-04-20 16:00:00"
+      },
+      "technology_counts": {
+        "4G": 29823,
+        "5G": 3558
+      }
+    }
+  },
+  "recommended_fixes": [
+    "No specific fixes recommended \u2014 all checks passed."
+  ]
+}

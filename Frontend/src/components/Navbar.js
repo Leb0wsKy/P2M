@@ -1,30 +1,38 @@
 import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import './Navbar.css';
+import { NavLink } from 'react-router-dom';
 
-const Navbar = () => {
-  const location = useLocation();
-  
-  const isActive = (path) => {
-    return location.pathname === path ? 'active' : '';
-  };
+const LINKS = [
+  { to: '/dashboard',  label: 'Dashboard' },
+  { to: '/timeseries', label: 'Time Series' },
+  { to: '/rush-hour',  label: 'Rush Hour' },
+  { to: '/alerts',     label: 'Alerts' },
+  { to: '/cells',      label: 'Cells' },
+  { to: '/sites',      label: 'Sites' },
+  { to: '/chatbot',       label: 'AI Chat' },
+  { to: '/digital-twin',  label: 'Digital Twin' },
+  { to: '/forecast',      label: 'Forecast' },
+  { to: '/map',           label: 'Map' },
+];
 
+export default function Navbar() {
   return (
     <nav className="navbar">
-      <Link to="/" className={`nav-item ${isActive('/')}`}>
-        Map
-      </Link>
-      <Link to="/cells-analysis" className={`nav-item ${isActive('/cells-analysis')}`}>
-        Cells Analysis
-      </Link>
-      <Link to="/rush-hour" className={`nav-item ${isActive('/rush-hour')}`}>
-        Rush Hour
-      </Link>
-      <Link to="/alerts" className={`nav-item ${isActive('/alerts')}`}>
-        Alerts
-      </Link>
+      <NavLink to="/" className="nav-brand">⬡ P2M Analytics</NavLink>
+      <div className="nav-links">
+        {LINKS.map(({ to, label }) => (
+          <NavLink
+            key={to}
+            to={to}
+            className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}
+          >
+            {label}
+          </NavLink>
+        ))}
+      </div>
+      <div className="nav-live">
+        <span className="live-dot" />
+        Live
+      </div>
     </nav>
   );
-};
-
-export default Navbar;
+}

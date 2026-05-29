@@ -1,11 +1,18 @@
 'use strict';
 
-const express = require('express');
-const cors    = require('cors');
-const fs      = require('fs');
-const path    = require('path');
-const http    = require('http');
-const { parse } = require('csv-parse');
+const express    = require('express');
+const cors       = require('cors');
+const path       = require('path');
+const http       = require('http');
+const fs         = require('fs');
+const { spawn }  = require('child_process');
+const duckdb     = require('duckdb');
+const { simulate } = require('../DigitalTwin/simulation');
+const {
+  DEFAULT_BOUNDS,
+  OUTPUT_FILE: SYNTHETIC_LOC_FILE,
+  saveSyntheticLocations,
+} = require('./utils/generateSyntheticLocations');
 
 const app  = express();
 const PORT = 5000;
@@ -13,567 +20,1100 @@ const PORT = 5000;
 app.use(cors());
 app.use(express.json());
 
-const CSV_PATH = path.join(__dirname, '..', 'Dataset', 'data_set_radio_1_clean.csv');
+// Serialize BigInt values (DuckDB count columns) as plain numbers
+app.set('json replacer', (_, val) => (typeof val === 'bigint' ? Number(val) : val));
 
-// ── In-memory cache ────────────────────────────────────────────────────────
-let csvRows  = [];  // all parsed CSV rows
-let cellKpis = {};  // { cellName: { kpi_* } } – populated once at startup
+// ── Paths ────────────────────────────────────────────────────────────────────
+const AGG_DIR = path.join(__dirname, '..', 'Data', 'aggregates');
+const LEGACY_COORDS_CSV = path.join(__dirname, '..', 'Dataset', 'data_set_radio_1.csv').replace(/\\/g, '/');
 
-// ── CSV loader ─────────────────────────────────────────────────────────────
-function loadCSV() {
-  return new Promise((resolve, reject) => {
-    const rows = [];
-    fs.createReadStream(CSV_PATH)
-      .pipe(parse({ columns: true, trim: true }))
-      .on('data', (row) => rows.push(row))
-      .on('end',  () => { csvRows = rows; resolve(); })
-      .on('error', reject);
-  });
+// ── DuckDB ───────────────────────────────────────────────────────────────────
+const db = new duckdb.Database(':memory:');
+
+function dbQuery(sql) {
+  return new Promise((resolve, reject) =>
+    db.all(sql, (err, rows) => (err ? reject(err) : resolve(rows || [])))
+  );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// KPI ENGINE  –  exact port of kpis.py logic
-// ═══════════════════════════════════════════════════════════════════════════
-
-// Constants (mirrors kpis.py)
-const PRB_WEIGHT          = 0.70;
-const USER_WEIGHT         = 0.30;
-const PRB_USER_NORM_REF   = 200;
-const CQI_MAX             = 15;
-const THRPUT_NORM_REF     = 75000;   // kbps
-const EFFICIENCY_NORM_REF = 500;     // kbps / %PRB
-const TA_TO_METERS        = 78.12;
-const TA_NEAR_M           = 500;
-const TA_MID_M            = 2000;
-const STATUS_GOOD         = 70;
-const STATUS_WATCH        = 45;
-
-// _clip_normalize(value, low, high) → [0,1]
-function clipNorm(value, low, high) {
-  return Math.min(1, Math.max(0, (value - low) / (high - low)));
+function pq(file) {
+  return path.join(AGG_DIR, file).replace(/\\/g, '/');
 }
 
-// KPI 1 — Congestion Risk Score [0-100]
-// Formula: (0.70 × PRB_norm) + (0.30 × user_norm)  × 100
-function congestionRiskScore(prbLoadPct, activeUsersDl) {
-  const prbNorm  = clipNorm(prbLoadPct,    0, 100);
-  const userNorm = clipNorm(activeUsersDl, 0, PRB_USER_NORM_REF);
-  return (PRB_WEIGHT * prbNorm + USER_WEIGHT * userNorm) * 100;
+// ── In-memory caches ─────────────────────────────────────────────────────────
+let techHourly      = [];   // 1,472 rows  — technology_hourly_kpis
+let techDaily       = [];   // 62 rows     — technology_daily_kpis
+let cellDailyLatest = [];   // ~33 K rows  — cell_daily_kpis (last date)
+let cellDailyByCell = {};   // { cell_name → row }
+let alertsLatest    = [];   // flagged cells from last date
+let siteDailyLatest = [];   // ~3 K rows   — site_daily_kpis (last date)
+let latestDate      = null; // YYYY-MM-DD string
+let techForecast    = [];   // 480 rows    — technology_hourly_forecast
+let siteForecast    = [];   // 48,000 rows — site_hourly_forecast
+let forecastStats   = null; // forecast_stats.json
+let siteGeo         = [];   // Data/geo/sites_geo.json — synthetic Tunisia coordinates
+let legacyCellLocations = []; // Dataset/data_set_radio_1.csv latest snapshot rows
+let legacyCellByName = {};    // { cell_name -> legacy row }
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+const round = (v, d = 1) => {
+  if (v == null || isNaN(v)) return null;
+  return Math.round(Number(v) * 10 ** d) / 10 ** d;
+};
+
+const mean = (arr) => {
+  const ok = arr.filter(v => v != null && !isNaN(v));
+  return ok.length ? ok.reduce((s, v) => s + Number(v), 0) / ok.length : null;
+};
+
+const sum = (arr) =>
+  arr.filter(v => v != null && !isNaN(v)).reduce((s, v) => s + Number(v), 0);
+
+const SYNTHETIC_LOCATION_METADATA = {
+  source: 'synthetic',
+  warning: 'Coordinates are synthetic and generated only for academic MVP visualization. They do not represent real operator site locations.',
+  area: 'Tunisia synthetic territory (city-clustered)',
+  bounds: {
+    minLat: DEFAULT_BOUNDS.minLat,
+    maxLat: DEFAULT_BOUNDS.maxLat,
+    minLng: DEFAULT_BOUNDS.minLng,
+    maxLng: DEFAULT_BOUNDS.maxLng,
+  },
+};
+
+let CURRENT_LOCATION_METADATA = SYNTHETIC_LOCATION_METADATA;
+
+function clamp01(v) {
+  return Math.max(0, Math.min(100, v));
 }
 
-function congestionLabel(score) {
-  if (score >= 70) return 'High';
-  if (score >= 45) return 'Medium';
-  return 'Low';
+function inferLegacyTech(cellName, band) {
+  const b = Number(band);
+  if (b >= 70) return '5G';
+  const name = String(cellName || '').toLowerCase();
+  if (name.includes('_n') || name.includes('nr')) return '5G';
+  return '4G';
 }
 
-// KPI 2 — User Experience Index [0-100]
-// Formula: (0.50 × CQI_norm + 0.50 × thrput_norm) × 100
-function userExperienceIndex(cqi, dlThroughputKbps) {
-  const cqiNorm    = clipNorm(cqi,             0, CQI_MAX);
-  const thrputNorm = clipNorm(dlThroughputKbps, 0, THRPUT_NORM_REF);
-  return (0.50 * cqiNorm + 0.50 * thrputNorm) * 100;
+function buildLegacyHealth(throughputKbps, prb, cqi) {
+  const tpScore = clamp01((Number(throughputKbps || 0) / 30000) * 100);
+  const prbScore = clamp01(100 - Number(prb || 0));
+  const cqiScore = clamp01((Number(cqi || 0) / 15) * 100);
+  return round((0.45 * tpScore) + (0.2 * prbScore) + (0.35 * cqiScore));
 }
 
-function cqiModulationClass(cqi) {
-  if (cqi < 0)  return 'Invalid';
-  if (cqi <= 6) return 'QPSK';
-  if (cqi <= 9) return '16QAM';
-  return '64QAM+';
+async function loadLegacyCellLocations() {
+  if (!fs.existsSync(LEGACY_COORDS_CSV)) {
+    legacyCellLocations = [];
+    legacyCellByName = {};
+    CURRENT_LOCATION_METADATA = SYNTHETIC_LOCATION_METADATA;
+    return;
+  }
+
+  const rows = await dbQuery(`
+    WITH src AS (
+      SELECT
+        date,
+        enodeb_name,
+        longitude_sector,
+        latitude_sector,
+        azimuth,
+        cell_name,
+        frequency_band,
+        l_traffic_activeuser_dl_avg,
+        ft_ave_4g_lte_dl_user_thrput_without_last_tti_all___kbps__kbit_ AS throughput_kbps,
+        ft_physical_resource_blocks_load_dl AS prb_load,
+        ft_4g_lte_average_reported_cqi AS cqi,
+        ot_average_ta AS avg_ta,
+        referencesignalpwr,
+        TRY_STRPTIME(date, '%d-%m-%Y %H:%M') AS ts
+      FROM read_csv_auto('${LEGACY_COORDS_CSV}', HEADER=TRUE, SAMPLE_SIZE=-1)
+    ),
+    mx AS (
+      SELECT MAX(ts) AS max_ts FROM src WHERE ts IS NOT NULL
+    )
+    SELECT *
+    FROM src
+    WHERE ts = (SELECT max_ts FROM mx)
+       OR ((SELECT max_ts FROM mx) IS NULL)
+  `);
+
+  const byCell = {};
+  for (const r of rows) {
+    if (!r.cell_name) continue;
+    byCell[r.cell_name] = r;
+  }
+
+  const out = Object.values(byCell).map((r) => {
+    const latitude = Number(r.latitude_sector);
+    const longitude = Number(r.longitude_sector);
+    const throughput = round(r.throughput_kbps);
+    const prb = round(r.prb_load);
+    const cqi = round(r.cqi);
+    const health = buildLegacyHealth(throughput, prb, cqi);
+    const technology = inferLegacyTech(r.cell_name, r.frequency_band);
+
+    return {
+      cell_name: String(r.cell_name),
+      site_name: String(r.enodeb_name || 'unknown_site'),
+      enodeb_name: String(r.enodeb_name || 'unknown_site'),
+      technology,
+      state: health >= 70 ? 'Good' : health >= 45 ? 'Watch' : 'Alert',
+      latitude: Number.isFinite(latitude) ? Number(latitude.toFixed(6)) : null,
+      longitude: Number.isFinite(longitude) ? Number(longitude.toFixed(6)) : null,
+      azimuth: Number.isFinite(Number(r.azimuth)) ? Math.round(Number(r.azimuth)) : 0,
+      frequency_band: Number.isFinite(Number(r.frequency_band)) ? Math.round(Number(r.frequency_band)) : null,
+      antenna_height_m: null,
+      electrical_tilt: null,
+      rs_power_dbm: Number.isFinite(Number(r.referencesignalpwr)) ? Math.round(Number(r.referencesignalpwr)) : null,
+      throughput,
+      active_users: round(r.l_traffic_activeuser_dl_avg),
+      cqi,
+      resource_blocks: prb,
+      kpi_congestion_risk: prb,
+      kpi_uei: round((Number(cqi || 0) / 15) * 100),
+      kpi_coverage_quality: cqi,
+      kpi_cell_efficiency: round(100 - Number(prb || 0)),
+      kpi_composite_health: health,
+      kpi_ta_distance_m: Number.isFinite(Number(r.avg_ta)) ? round(Number(r.avg_ta) * 78) : null,
+      kpi_ta_zone: Number.isFinite(Number(r.avg_ta)) ? `TA-${Math.max(1, Math.round(Number(r.avg_ta)))}` : null,
+      health_score: health,
+      congestion_score: prb,
+      prb_load: prb,
+      avg_prb_dl: prb,
+      avg_throughput_kbps: throughput,
+      avg_active_users: round(r.l_traffic_activeuser_dl_avg),
+      avg_cqi: cqi,
+      is_synthetic_location: false,
+      source_dataset: 'Dataset/data_set_radio_1.csv',
+      source_datetime: r.date ?? null,
+    };
+  }).filter(c => c.latitude != null && c.longitude != null);
+
+  legacyCellLocations = out;
+  legacyCellByName = {};
+  for (const c of out) legacyCellByName[c.cell_name] = c;
+
+  if (out.length) {
+    const lats = out.map(c => c.latitude);
+    const lngs = out.map(c => c.longitude);
+    CURRENT_LOCATION_METADATA = {
+      source: 'legacy_csv',
+      warning: 'Coordinates come from historical dataset Dataset/data_set_radio_1.csv (Sousse-focused demo scope).',
+      area: 'Sousse-focused legacy dataset',
+      bounds: {
+        minLat: round(Math.min(...lats), 6),
+        maxLat: round(Math.max(...lats), 6),
+        minLng: round(Math.min(...lngs), 6),
+        maxLng: round(Math.max(...lngs), 6),
+      },
+    };
+  } else {
+    CURRENT_LOCATION_METADATA = SYNTHETIC_LOCATION_METADATA;
+  }
 }
 
-// KPI 3 — Coverage Quality [0-100]
-// rsrp_coverage_score: piecewise linear interp over breakpoints
-function rsrpCoverageScore(refPwr) {
-  const bpts   = [-110, -95, -85, -70];
-  const scores = [  25,  50,  75, 100];
-  if (refPwr <= bpts[0]) return 0;
-  if (refPwr >= bpts[bpts.length - 1]) return 100;
-  for (let i = 0; i < bpts.length - 1; i++) {
-    if (refPwr >= bpts[i] && refPwr <= bpts[i + 1]) {
-      const t = (refPwr - bpts[i]) / (bpts[i + 1] - bpts[i]);
-      return scores[i] + t * (scores[i + 1] - scores[i]);
+function toIsoDate(val) {
+  if (!val) return null;
+  if (val instanceof Date) return val.toISOString().slice(0, 10);
+  if (typeof val === 'bigint') return new Date(Number(val) / 1000).toISOString().slice(0, 10);
+  return String(val).slice(0, 10);
+}
+
+function toHourLabel(val) {
+  if (!val) return '00:00';
+  if (val instanceof Date) return val.toISOString().slice(11, 16);
+  if (typeof val === 'bigint') return new Date(Number(val) / 1000).toISOString().slice(11, 16);
+  return String(val).slice(11, 16);
+}
+
+function toHourOfDay(val) {
+  return parseInt(toHourLabel(val).slice(0, 2), 10);
+}
+
+function loadSyntheticLocationMap(cells) {
+  const rows = fs.existsSync(SYNTHETIC_LOC_FILE)
+    ? JSON.parse(fs.readFileSync(SYNTHETIC_LOC_FILE, 'utf8'))
+    : [];
+
+  const legacySquare = (() => {
+    if (!rows.length) return false;
+    let minLat = Infinity; let maxLat = -Infinity;
+    let minLng = Infinity; let maxLng = -Infinity;
+    for (const r of rows) {
+      if (r.latitude == null || r.longitude == null) continue;
+      minLat = Math.min(minLat, Number(r.latitude));
+      maxLat = Math.max(maxLat, Number(r.latitude));
+      minLng = Math.min(minLng, Number(r.longitude));
+      maxLng = Math.max(maxLng, Number(r.longitude));
     }
-  }
-  return 0;
-}
+    if (!isFinite(minLat) || !isFinite(minLng)) return false;
+    // Old generator produced a tight rectangular block around Greater Tunis.
+    return (maxLat - minLat) < 0.35 && (maxLng - minLng) < 0.35;
+  })();
 
-function taToDistanceM(avgTa) {
-  return avgTa * TA_TO_METERS;
-}
+  const map = {};
+  for (const r of rows) map[r.cell_name] = r;
 
-function taZone(avgTa) {
-  const dist = taToDistanceM(avgTa);
-  if (dist <= TA_NEAR_M) return 'Near';
-  if (dist <= TA_MID_M)  return 'Mid';
-  return 'Far';
-}
-
-// coverage_quality = 0.60 × rsrp_score + 0.40 × ta_score
-// ta_score = (1 − clip(avg_ta / 1282, 0, 1)) × 100
-function coverageQualityKpi(refPwr, avgTa) {
-  const rsrpScore = rsrpCoverageScore(refPwr);
-  const taScore   = (1 - clipNorm(avgTa, 0, 1282)) * 100;
-  return 0.60 * rsrpScore + 0.40 * taScore;
-}
-
-// KPI 4 — Cell Efficiency [0-100]
-// raw_ratio = dl_throughput / max(prb_load, 1)
-// score = clip(raw_ratio / 500, 0, 1) × 100
-function cellEfficiencyScore(dlThroughputKbps, prbLoadPct) {
-  const safePrb  = Math.max(prbLoadPct, 1);
-  const rawRatio = dlThroughputKbps / safePrb;
-  return clipNorm(rawRatio, 0, EFFICIENCY_NORM_REF) * 100;
-}
-
-// KPI 5 — Composite Health [0-100]
-// congestion_health = 100 − congestion_risk
-// health = 0.40×congestion_health + 0.30×uei + 0.20×coverage + 0.10×efficiency
-function compositeHealth(congestion, uei, coverage, efficiency) {
-  const congestionHealth = 100 - congestion;
-  const score = 0.40 * congestionHealth
-              + 0.30 * uei
-              + 0.20 * coverage
-              + 0.10 * efficiency;
-  return Math.min(100, Math.max(0, score));
-}
-
-function cellStatus(health) {
-  if (health >= STATUS_GOOD)  return 'Good';
-  if (health >= STATUS_WATCH) return 'Watch';
-  return 'Alert';
-}
-
-// Map kpi_cell_status → frontend state string
-function mapKpiStatus(status) {
-  switch ((status || '').toLowerCase()) {
-    case 'good':  return 'good';
-    case 'watch': return 'warning';
-    case 'alert': return 'poor';
-    default:      return null;
-  }
-}
-
-// Build cellKpis cache from csvRows, grouped by cell_name
-function computeAllCellKpis() {
-  const groups = {};
-  for (const r of csvRows) {
-    if (!groups[r.cell_name]) groups[r.cell_name] = [];
-    groups[r.cell_name].push(r);
+  const missing = cells.some(c => !map[c.cell_name]);
+  if (missing || !rows.length || legacySquare) {
+    const generated = saveSyntheticLocations(cells);
+    const refreshed = {};
+    for (const r of generated) refreshed[r.cell_name] = r;
+    return refreshed;
   }
 
-  const result = {};
-  for (const [cellName, rows] of Object.entries(groups)) {
-    const avgPrb      = avgField(rows, 'prb_utilization');
-    const avgUsers    = avgField(rows, 'active_users');
-    const avgThrput   = avgField(rows, THRPUT_COL);
-    const avgCqi      = avgField(rows, 'cqi');
-    const avgTa       = avgField(rows, 'timing_advance');
-    const avgRefPwr   = avgField(rows, 'ref_signal_power_dbm');
+  return map;
+}
 
-    const congestion = congestionRiskScore(avgPrb, avgUsers);
-    const uei        = userExperienceIndex(avgCqi, avgThrput);
-    const coverage   = coverageQualityKpi(avgRefPwr, avgTa);
-    const efficiency = cellEfficiencyScore(avgThrput, avgPrb);
-    const health     = compositeHealth(congestion, uei, coverage, efficiency);
+// Shape a raw cell row into a clean API object
+function cellShape(r) {
+  if (!r) return null;
+  return {
+    cell_name:              r.cell_name,
+    site_name:              r.site_name,
+    technology:             r.technology,
+    health_status:          r.health_status,
+    composite_health_score: round(r.composite_health_score),
+    congestion_score:       round(r.congestion_score),
+    congestion_label:       r.congestion_label ?? null,
+    user_experience_score:  round(r.user_experience_score),
+    efficiency_score:       round(r.efficiency_score),
+    reliability_score:      round(r.reliability_score),
+    avg_prb_dl:             round(r.avg_prb_dl),
+    avg_active_users:       round(r.avg_active_users),
+    avg_throughput_kbps:    Math.round(r.avg_dl_user_throughput_kbps ?? 0),
+    avg_cqi:                round(r.avg_cqi),
+    avg_drop_rate:          round(r.avg_drop_rate, 2),
+    avg_delay_ms:           round(r.avg_delay_ms),
+    sum_traffic_gb:         round(r.sum_total_traffic_gb, 2),
+    high_congestion_flag:   Boolean(r.high_congestion_flag),
+    severe_congestion_flag: Boolean(r.severe_congestion_flag),
+    low_throughput_flag:    Boolean(r.low_throughput_flag),
+    high_drop_rate_flag:    Boolean(r.high_drop_rate_flag),
+    poor_quality_flag:      Boolean(r.poor_quality_flag),
+    low_data_quality_flag:  Boolean(r.low_data_quality_flag),
+  };
+}
 
-    result[cellName] = {
-      kpi_congestion_risk:   Math.round(congestion  * 100) / 100,
-      kpi_congestion_label:  congestionLabel(congestion),
-      kpi_uei:               Math.round(uei         * 100) / 100,
-      kpi_cqi_modulation:    cqiModulationClass(avgCqi),
-      kpi_ta_distance_m:     Math.round(taToDistanceM(avgTa) * 100) / 100,
-      kpi_ta_zone:           taZone(avgTa),
-      kpi_coverage_quality:  Math.round(coverage    * 100) / 100,
-      kpi_cell_efficiency:   Math.round(efficiency  * 100) / 100,
-      kpi_composite_health:  Math.round(health      * 100) / 100,
-      kpi_cell_status:       cellStatus(health),
-    };
+// Shape a raw site row
+function siteShape(r) {
+  if (!r) return null;
+  return {
+    site_name:              r.site_name,
+    technology:             r.technology,
+    health_status:          r.health_status,
+    avg_health_score:       round(r.composite_health_score),
+    congestion_score:       round(r.congestion_score),
+    congestion_label:       r.congestion_label ?? null,
+    avg_throughput_kbps:    Math.round(r.avg_dl_user_throughput_kbps ?? 0),
+    avg_active_users:       round(r.avg_active_users),
+    avg_prb_dl:             round(r.avg_prb_dl),
+    avg_cqi:                round(r.avg_cqi),
+    sum_traffic_gb:         round(r.sum_total_traffic_gb, 2),
+    high_congestion_flag:     Boolean(r.high_congestion_flag),
+    severe_congestion_flag:   Boolean(r.severe_congestion_flag),
+    low_throughput_flag:      Boolean(r.low_throughput_flag),
+    high_drop_rate_flag:      Boolean(r.high_drop_rate_flag),
+    poor_quality_flag:        Boolean(r.poor_quality_flag),
+    low_data_quality_flag:    Boolean(r.low_data_quality_flag),
+  };
+}
+
+const FLAG_DEFS = [
+  { flag: 'severe_congestion_flag', severity: 'critical', label: 'Severe Congestion' },
+  { flag: 'high_congestion_flag',   severity: 'high',     label: 'High Congestion'   },
+  { flag: 'high_drop_rate_flag',    severity: 'critical', label: 'High Drop Rate'    },
+  { flag: 'low_throughput_flag',    severity: 'high',     label: 'Low Throughput'    },
+  { flag: 'poor_quality_flag',      severity: 'high',     label: 'Poor Signal Quality'},
+  { flag: 'low_data_quality_flag',  severity: 'medium',   label: 'Low Data Quality'  },
+];
+const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
+
+// ── Data Loading ─────────────────────────────────────────────────────────────
+async function loadData() {
+  console.log('[1/4] Technology hourly KPIs…');
+  techHourly = await dbQuery(`SELECT * FROM read_parquet('${pq('technology_hourly_kpis.parquet')}')`);
+  console.log(`      → ${techHourly.length} rows`);
+
+  console.log('[2/4] Technology daily KPIs…');
+  techDaily = await dbQuery(`SELECT * FROM read_parquet('${pq('technology_daily_kpis.parquet')}')`);
+  console.log(`      → ${techDaily.length} rows`);
+
+  console.log('[3/4] Latest cell daily KPIs…');
+  const [{ last }] = await dbQuery(
+    `SELECT MAX(date) AS last FROM read_parquet('${pq('cell_daily_kpis.parquet')}')`
+  );
+  latestDate    = toIsoDate(last);
+  cellDailyLatest = await dbQuery(
+    `SELECT * FROM read_parquet('${pq('cell_daily_kpis.parquet')}') WHERE date = '${latestDate}'`
+  );
+  // Filter phantoms: cells with no real KPI data (prb, throughput, congestion all null)
+  // These are cells that exist in the site list but reported no measurements
+  const phantomCell = r => r.avg_prb_dl == null && r.avg_dl_user_throughput_kbps == null && r.congestion_score == null;
+  const totalCells = cellDailyLatest.length;
+  cellDailyLatest = cellDailyLatest.filter(r => !phantomCell(r));
+  cellDailyByCell = {};
+  for (const r of cellDailyLatest) cellDailyByCell[r.cell_name] = r;
+  alertsLatest = cellDailyLatest.filter(r =>
+    r.high_congestion_flag || r.severe_congestion_flag ||
+    r.low_throughput_flag  || r.high_drop_rate_flag    ||
+    r.poor_quality_flag    || r.low_data_quality_flag
+  );
+  const phantomCellCount = totalCells - cellDailyLatest.length;
+  console.log(`      → ${cellDailyLatest.length} cells, ${alertsLatest.length} with alerts  (date: ${latestDate})${phantomCellCount ? `, ${phantomCellCount} phantom cells excluded` : ''}`);
+
+  // ── Geo file (optional — skip gracefully if not yet generated) ─────────────
+  const geoPath = path.join(__dirname, '..', 'Data', 'geo', 'sites_geo.json');
+  if (fs.existsSync(geoPath)) {
+    siteGeo = JSON.parse(fs.readFileSync(geoPath, 'utf8'));
+    console.log(`      → ${siteGeo.length} sites with geo coords loaded`);
+  } else {
+    console.warn('      [!] Data/geo/sites_geo.json not found — run DataPipeline/generate_site_geo.py');
   }
-  return result;
+
+  // ── Legacy real-coordinate CSV (preferred for map if available) ───────────
+  await loadLegacyCellLocations();
+  if (legacyCellLocations.length) {
+    console.log(`      → ${legacyCellLocations.length} cells with real coords loaded from Dataset/data_set_radio_1.csv`);
+  } else {
+    console.log('      → legacy coordinate CSV unavailable or empty; map will use synthetic locations');
+  }
+
+  // ── Forecast files (optional — skip gracefully if not yet generated) ──────
+  const FORECAST_DIR = path.join(__dirname, '..', 'Data', 'forecast');
+  const techFcPath   = path.join(FORECAST_DIR, 'technology_hourly_forecast.parquet').replace(/\\/g, '/');
+  const siteFcPath   = path.join(FORECAST_DIR, 'site_hourly_forecast.parquet').replace(/\\/g, '/');
+  const statsPath    = path.join(FORECAST_DIR, 'forecast_stats.json');
+  try {
+    console.log('[4a] Technology forecast…');
+    techForecast = await dbQuery(`SELECT * FROM read_parquet('${techFcPath}')`);
+    console.log(`      → ${techForecast.length} rows`);
+    console.log('[4b] Site forecast…');
+    siteForecast = await dbQuery(`SELECT * FROM read_parquet('${siteFcPath}')`);
+    console.log(`      → ${siteForecast.length} rows`);
+    const fs = require('fs');
+    if (fs.existsSync(statsPath)) {
+      forecastStats = JSON.parse(fs.readFileSync(statsPath, 'utf8'));
+    }
+  } catch (e) {
+    console.warn('  [WARN] Forecast files not found — run DataPipeline/build_forecasts.py first:', e.message);
+  }
+
+  console.log('[5/5] Latest site daily KPIs…');
+  const [{ last_s }] = await dbQuery(
+    `SELECT MAX(date) AS last_s FROM read_parquet('${pq('site_daily_kpis.parquet')}')`
+  );
+  const latestSiteDate = toIsoDate(last_s);
+  siteDailyLatest = await dbQuery(
+    `SELECT * FROM read_parquet('${pq('site_daily_kpis.parquet')}') WHERE date = '${latestSiteDate}'`
+  );
+  // Filter phantoms: sites with no real KPI data
+  const phantomSite = r => r.avg_prb_dl == null && r.avg_dl_user_throughput_kbps == null && r.congestion_score == null;
+  const totalSites = siteDailyLatest.length;
+  siteDailyLatest = siteDailyLatest.filter(r => !phantomSite(r));
+  const phantomSiteCount = totalSites - siteDailyLatest.length;
+  console.log(`      → ${siteDailyLatest.length} sites${phantomSiteCount ? ` (${phantomSiteCount} phantom sites excluded)` : ''}`);
 }
 
-// ── Helpers ────────────────────────────────────────────────────────────────
-const num = (v) => parseFloat(v) || 0;
-
-const THRPUT_COL = 'throughput_kbps';
-
-function avgField(rows, field) {
-  const valid = rows.filter(r => r[field] !== '' && r[field] != null);
-  if (!valid.length) return 0;
-  return valid.reduce((s, r) => s + parseFloat(r[field]), 0) / valid.length;
+// ── Pagination helper ────────────────────────────────────────────────────────
+function paginate(arr, page, limit) {
+  const p = Math.max(1, parseInt(page, 10) || 1);
+  const l = Math.min(500, Math.max(1, parseInt(limit, 10) || 50));
+  return { items: arr.slice((p - 1) * l, p * l), total: arr.length, page: p, pages: Math.ceil(arr.length / l) };
 }
 
-function computeState(avgThroughput, avgActiveUsers, avgPrb) {
-  if (avgPrb > 90 || avgActiveUsers > 4 || avgThroughput < 4000) return 'poor';
-  if (avgPrb > 80 || avgActiveUsers > 1 || avgThroughput < 10000) return 'warning';
-  return 'good';
-}
+// ════════════════════════════════════════════════════════════════════════════
+// API ENDPOINTS
+// ════════════════════════════════════════════════════════════════════════════
 
-// ── GET /api/kpis ──────────────────────────────────────────────────────────
-// Aggregate KPI cards shown on the main dashboard.
+// ── Overall KPIs ─────────────────────────────────────────────────────────────
 app.get('/api/kpis', (_req, res) => {
-  if (!csvRows.length) return res.json({});
-
-  const n = csvRows.length;
-  let sumPrb = 0, sumThrput = 0, sumUsers = 0, sumCqi = 0;
-
-  for (const r of csvRows) {
-    sumPrb    += num(r.prb_utilization);
-    sumThrput += num(r[THRPUT_COL]);
-    sumUsers  += num(r.active_users);
-    sumCqi    += num(r.cqi);
-  }
-
-  const avgThroughput = sumThrput / n;
-  const avgUsers      = sumUsers  / n;
-
-  // Rough total traffic: sum of (throughput × active_users × 1 h) in kbits → convert to KB
-  const totalTrafficKB = csvRows.reduce((s, r) => {
-    return s + num(r[THRPUT_COL]) * num(r.active_users) * 3600;
-  }, 0) / 1024;
-
+  if (!cellDailyLatest.length) return res.json({});
+  const g4 = cellDailyLatest.filter(r => r.technology === '4G');
+  const g5 = cellDailyLatest.filter(r => r.technology === '5G');
   res.json({
-    avg_prb_utilization:  Math.round((sumPrb  / n) * 10) / 10,
-    avg_throughput:       Math.round(avgThroughput),
-    avg_active_users:     Math.round(avgUsers  * 10) / 10,
-    avg_cqi:              Math.round((sumCqi   / n) * 10) / 10,
-    total_traffic_volume: Math.round(totalTrafficKB),
+    latest_date:          latestDate,
+    total_cells:          cellDailyLatest.length,
+    total_alerts:         alertsLatest.length,
+    avg_health_score:     round(mean(cellDailyLatest.map(r => r.composite_health_score))),
+    avg_throughput_kbps:  Math.round(mean(cellDailyLatest.map(r => r.avg_dl_user_throughput_kbps)) ?? 0),
+    avg_active_users:     round(mean(cellDailyLatest.map(r => r.avg_active_users))),
+    avg_prb_utilization:  round(mean(cellDailyLatest.map(r => r.avg_prb_dl))),
+    avg_cqi:              round(mean(cellDailyLatest.map(r => r.avg_cqi))),
+    total_traffic_gb:     Math.round(sum(cellDailyLatest.map(r => r.sum_total_traffic_gb))),
+    health_summary: {
+      good:  cellDailyLatest.filter(r => r.health_status === 'Good').length,
+      watch: cellDailyLatest.filter(r => r.health_status === 'Watch').length,
+      alert: cellDailyLatest.filter(r => r.health_status === 'Alert').length,
+    },
+    technology_split: { cells_4g: g4.length, cells_5g: g5.length },
   });
 });
 
-// ── GET /api/cell-locations ────────────────────────────────────────────────
-// Per-cell data used by the map and the KPI popup card.
-app.get('/api/cell-locations', (_req, res) => {
-  if (!csvRows.length) return res.json([]);
-
-  // Group by cell_name
-  const groups = {};
-  for (const r of csvRows) {
-    if (!groups[r.cell_name]) groups[r.cell_name] = [];
-    groups[r.cell_name].push(r);
-  }
-
-  const cells = Object.entries(groups).map(([cellName, rows]) => {
-    const first = rows[0];
-
-    const avgThroughput  = avgField(rows, THRPUT_COL);
-    const avgActiveUsers = avgField(rows, 'active_users');
-    const avgPrb         = avgField(rows, 'prb_utilization');
-    const avgCqi         = avgField(rows, 'cqi');
-    const avgSignalPower = avgField(rows, 'ref_signal_power_dbm');
-
-    const cell = {
-      cell_name:       cellName,
-      enodeb_name:     first.enodeb_name,
-      latitude:        num(first.latitude),
-      longitude:       num(first.longitude),
-      azimuth:         num(first.azimuth),
-      frequency_band:  first.frequency_band,
-      state:           mapKpiStatus(cellKpis[cellName]?.kpi_cell_status) || computeState(avgThroughput, avgActiveUsers, avgPrb),
-      throughput:      Math.round(avgThroughput),
-      active_users:    Math.round(avgActiveUsers * 10) / 10,
-      cqi:             Math.round(avgCqi         * 10) / 10,
-      resource_blocks: Math.round(avgPrb         * 10) / 10,
-      signal_power:    Math.round(avgSignalPower),
-      tilt:            6,
+// ── Technology summary ───────────────────────────────────────────────────────
+app.get('/api/technology-summary', (_req, res) => {
+  const result = ['4G', '5G'].map(tech => {
+    const rows = cellDailyLatest.filter(r => r.technology === tech);
+    const alertCount = rows.filter(r =>
+      r.high_congestion_flag || r.severe_congestion_flag ||
+      r.low_throughput_flag  || r.high_drop_rate_flag    || r.poor_quality_flag
+    ).length;
+    return {
+      technology:           tech,
+      cell_count:           rows.length,
+      avg_health_score:     round(mean(rows.map(r => r.composite_health_score))),
+      avg_throughput_kbps:  Math.round(mean(rows.map(r => r.avg_dl_user_throughput_kbps)) ?? 0),
+      avg_active_users:     round(mean(rows.map(r => r.avg_active_users))),
+      avg_prb_dl:           round(mean(rows.map(r => r.avg_prb_dl))),
+      avg_congestion_score: round(mean(rows.map(r => r.congestion_score))),
+      alert_count:          alertCount,
     };
-
-    return cell;
   });
-
-  res.json(cells);
+  res.json(result);
 });
 
-// ── GET /api/timeseries/dates ──────────────────────────────────────────────
-// Returns the sorted list of unique dates present in the dataset.
-app.get('/api/timeseries/dates', (_req, res) => {
-  const datesSet = new Set();
-  for (const r of csvRows) {
-    // date column format: "15-11-2025 10:00"
-    datesSet.add(r.date.split(' ')[0]);
+// ── Daily trend (techDaily — 62 rows) ───────────────────────────────────────
+app.get('/api/daily-trend', (_req, res) => {
+  const byDate = {};
+  for (const r of techDaily) {
+    const d = toIsoDate(r.date);
+    if (!byDate[d]) byDate[d] = [];
+    byDate[d].push(r);
   }
-  res.json([...datesSet].sort());
+  const result = Object.entries(byDate)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, rows]) => {
+      const g4 = rows.filter(r => r.technology === '4G');
+      const g5 = rows.filter(r => r.technology === '5G');
+      return {
+        date,
+        label: date.slice(5),
+        throughput_4g: Math.round(mean(g4.map(r => r.avg_dl_user_throughput_kbps)) ?? 0),
+        throughput_5g: Math.round(mean(g5.map(r => r.avg_dl_user_throughput_kbps)) ?? 0),
+        users_4g:      round(mean(g4.map(r => r.avg_active_users))),
+        users_5g:      round(mean(g5.map(r => r.avg_active_users))),
+        prb_4g:        round(mean(g4.map(r => r.avg_prb_dl))),
+        prb_5g:        round(mean(g5.map(r => r.avg_prb_dl))),
+        health_4g:     round(mean(g4.map(r => r.composite_health_score))),
+        health_5g:     round(mean(g5.map(r => r.composite_health_score))),
+      };
+    });
+  res.json(result);
 });
 
-// ── GET /api/timeseries/hourly?date=DD-MM-YYYY ────────────────────────────
-// Hourly averages for a given date, consumed by TimeSeriesChart.
+// ── TimeSeries dates ─────────────────────────────────────────────────────────
+app.get('/api/timeseries/dates', (_req, res) => {
+  const dates = [...new Set(techDaily.map(r => toIsoDate(r.date)))].sort();
+  res.json(dates);
+});
+
+// ── TimeSeries hourly ────────────────────────────────────────────────────────
 app.get('/api/timeseries/hourly', (req, res) => {
   const { date } = req.query;
-  if (!date) return res.status(400).json({ error: 'date query parameter required' });
-
-  const filtered = csvRows.filter((r) => r.date.startsWith(date));
-  if (!filtered.length) return res.json([]);
-
-  // Group by hour token (e.g. "10:00")
-  const hourMap = {};
-  for (const r of filtered) {
-    const time = r.date.split(' ')[1] || '00:00';
-    if (!hourMap[time]) hourMap[time] = [];
-    hourMap[time].push(r);
-  }
-
-  const result = Object.entries(hourMap)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([time, rows]) => ({
-      time,
-      avg_throughput:  Math.round(avgField(rows, THRPUT_COL)),
-      avg_active_users: Math.round(avgField(rows, 'active_users') * 10) / 10,
-      avg_cqi:          Math.round(avgField(rows, 'cqi') * 10) / 10,
-    }));
-
-  res.json(result);
-});
-
-// ── GET /api/frequency-distribution?date=DD-MM-YYYY ──────────────────────
-// Avg active users grouped by frequency band, consumed by FrequencyChart.
-app.get('/api/frequency-distribution', (req, res) => {
-  const { date } = req.query;
-  const rows = date ? csvRows.filter((r) => r.date.startsWith(date)) : csvRows;
+  if (!date) return res.status(400).json({ error: 'date required' });
+  const rows = techHourly.filter(r => toIsoDate(r.timestamp) === date);
   if (!rows.length) return res.json([]);
 
-  const bandMap = {};
+  const hourMap = {};
   for (const r of rows) {
-    const band = r.frequency_band;
-    if (!bandMap[band]) bandMap[band] = { sum: 0, count: 0, cells: new Set() };
-    bandMap[band].sum   += num(r.active_users);
-    bandMap[band].count += 1;
-    bandMap[band].cells.add(r.cell_name);
+    const label = toHourLabel(r.timestamp);
+    if (!hourMap[label]) hourMap[label] = [];
+    hourMap[label].push(r);
   }
-
-  const result = Object.entries(bandMap)
-    .sort(([a], [b]) => Number(a) - Number(b))
-    .map(([band, d]) => ({
-      band,
-      avg_active_users: Math.round((d.sum / d.count) * 100) / 100,
-      cell_count:       d.cells.size,
-    }));
-
+  const result = Object.entries(hourMap)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([time, hrs]) => {
+      const g4 = hrs.filter(r => r.technology === '4G');
+      const g5 = hrs.filter(r => r.technology === '5G');
+      return {
+        time,
+        throughput_4g: Math.round(mean(g4.map(r => r.avg_dl_user_throughput_kbps)) ?? 0),
+        throughput_5g: Math.round(mean(g5.map(r => r.avg_dl_user_throughput_kbps)) ?? 0),
+        users_4g:      round(mean(g4.map(r => r.avg_active_users))),
+        users_5g:      round(mean(g5.map(r => r.avg_active_users))),
+        prb_4g:        round(mean(g4.map(r => r.avg_prb_dl))),
+        prb_5g:        round(mean(g5.map(r => r.avg_prb_dl))),
+      };
+    });
   res.json(result);
 });
 
-// ── GET /api/cell-kpis  (all cells) ───────────────────────────────────────
-app.get('/api/cell-kpis', (_req, res) => {
-  res.json(cellKpis);
-});
-
-// ── GET /api/cell-kpis/:cellName ────────────────────────────────────────────
-app.get('/api/cell-kpis/:cellName', (req, res) => {
-  const kpis = cellKpis[req.params.cellName];
-  if (!kpis) return res.status(404).json({ error: `Cell '${req.params.cellName}' not found` });
-  res.json(kpis);
-});
-
-// ── GET /api/alerts ────────────────────────────────────────────────────────
-// Derives alerts from per-cell averaged metrics.
-app.get('/api/alerts', (_req, res) => {
-  if (!csvRows.length) return res.json([]);
-
-  const groups = {};
-  for (const r of csvRows) {
-    if (!groups[r.cell_name]) groups[r.cell_name] = [];
-    groups[r.cell_name].push(r);
+// ── Rush Hour ────────────────────────────────────────────────────────────────
+app.get('/api/rush-hour', (_req, res) => {
+  const acc = {};
+  for (const r of techHourly) {
+    const h = toHourOfDay(r.timestamp);
+    if (!acc[h]) acc[h] = { '4G': [], '5G': [] };
+    if (acc[h][r.technology]) acc[h][r.technology].push(r);
   }
-
-  const alerts = [];
-  let id = 1;
-  const timestamp = new Date().toISOString();
-
-  for (const [cellName, rows] of Object.entries(groups)) {
-    const avgThroughput  = avgField(rows, THRPUT_COL);
-    const avgPrb         = avgField(rows, 'prb_utilization');
-    const avgActiveUsers = avgField(rows, 'active_users');
-
-    if (avgPrb > 90) {
-      alerts.push({ id: id++, severity: 'critical', cell_name: cellName,
-        message: `PRB utilization critical: ${avgPrb.toFixed(1)}%`, timestamp });
-    } else if (avgPrb > 80) {
-      alerts.push({ id: id++, severity: 'high', cell_name: cellName,
-        message: `High PRB utilization: ${avgPrb.toFixed(1)}%`, timestamp });
-    }
-
-    if (avgThroughput < 4000) {
-      alerts.push({ id: id++, severity: 'critical', cell_name: cellName,
-        message: `Critical low throughput: ${Math.round(avgThroughput)} kbps`, timestamp });
-    } else if (avgThroughput < 10000) {
-      alerts.push({ id: id++, severity: 'high', cell_name: cellName,
-        message: `Low throughput: ${Math.round(avgThroughput)} kbps`, timestamp });
-    }
-
-    if (avgActiveUsers > 4) {
-      alerts.push({ id: id++, severity: 'high', cell_name: cellName,
-        message: `High active user count: ${avgActiveUsers.toFixed(1)}`, timestamp });
-    } else if (avgActiveUsers > 1) {
-      alerts.push({ id: id++, severity: 'medium', cell_name: cellName,
-        message: `Elevated active users: ${avgActiveUsers.toFixed(1)}`, timestamp });
-    }
-  }
-
-  res.json(alerts);
+  res.json(Array.from({ length: 24 }, (_, h) => {
+    const g4  = acc[h]?.['4G'] ?? [];
+    const g5  = acc[h]?.['5G'] ?? [];
+    const all = [...g4, ...g5];
+    return {
+      hour:           h,
+      users_4g:       round(mean(g4.map(r => r.avg_active_users))),
+      throughput_4g:  Math.round(mean(g4.map(r => r.avg_dl_user_throughput_kbps)) ?? 0),
+      prb_4g:         round(mean(g4.map(r => r.avg_prb_dl))),
+      users_5g:       round(mean(g5.map(r => r.avg_active_users))),
+      throughput_5g:  Math.round(mean(g5.map(r => r.avg_dl_user_throughput_kbps)) ?? 0),
+      prb_5g:         round(mean(g5.map(r => r.avg_prb_dl))),
+      avg_users:      round(mean(all.map(r => r.avg_active_users))),
+      avg_throughput: Math.round(mean(all.map(r => r.avg_dl_user_throughput_kbps)) ?? 0),
+      avg_prb:        round(mean(all.map(r => r.avg_prb_dl))),
+    };
+  }));
 });
 
-// ── POST /api/chat ─────────────────────────────────────────────────────────
-// Proxies chat messages to the Python chatbot service on port 5001.
-app.post('/api/chat', (req, res) => {
-  const body = JSON.stringify(req.body);
+// ── Alerts ───────────────────────────────────────────────────────────────────
+app.get('/api/alerts', (req, res) => {
+  const { severity, technology, search, page = 1, limit = 100 } = req.query;
 
-  const options = {
-    hostname: '127.0.0.1',
-    port: 5001,
-    path: '/chat',
-    method: 'POST',
-    headers: {
-      'Content-Type':   'application/json',
-      'Content-Length': Buffer.byteLength(body),
-    },
-  };
-
-  const proxyReq = http.request(options, (proxyRes) => {
-    let data = '';
-    proxyRes.on('data',  (chunk) => { data += chunk; });
-    proxyRes.on('end',   () => {
-      try {
-        res.json(JSON.parse(data));
-      } catch (_) {
-        res.status(502).json({ error: 'Invalid response from chat service' });
+  let alerts = [];
+  for (const row of alertsLatest) {
+    for (const { flag, severity: sev, label } of FLAG_DEFS) {
+      if (row[flag]) {
+        alerts.push({
+          cell_name:     row.cell_name,
+          site_name:     row.site_name,
+          technology:    row.technology,
+          severity:      sev,
+          alert_type:    label,
+          health_score:  round(row.composite_health_score),
+          health_status: row.health_status,
+          congestion:    round(row.congestion_score),
+          throughput:    Math.round(row.avg_dl_user_throughput_kbps ?? 0),
+          drop_rate:     round(row.avg_drop_rate, 2),
+          cqi:           round(row.avg_cqi),
+          prb:           round(row.avg_prb_dl),
+        });
       }
-    });
-  });
+    }
+  }
+  alerts.sort((a, b) => (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[b.severity] ?? 9));
 
-  proxyReq.on('error', () => {
-    res.status(503).json({
-      response: 'Chat service unavailable. Please start the Python chatbot service on port 5001.',
-    });
-  });
+  if (severity && severity !== 'all') alerts = alerts.filter(a => a.severity === severity);
+  if (technology && technology !== 'all') alerts = alerts.filter(a => a.technology === technology);
+  if (search) {
+    const q = search.toLowerCase();
+    alerts = alerts.filter(a =>
+      a.cell_name.toLowerCase().includes(q) || a.site_name.toLowerCase().includes(q)
+    );
+  }
 
-  proxyReq.write(body);
-  proxyReq.end();
+  const { items, total, page: p, pages } = paginate(alerts, page, limit);
+  res.json({ alerts: items, total, page: p, pages });
 });
 
-// ── GET /api/inventory/cells ──────────────────────────────────────────────
-// Static cell inventory: one record per cell (no KPI aggregation).
-// Use this for the map base layer and cell management table.
-app.get('/api/inventory/cells', (_req, res) => {
-  if (!csvRows.length) return res.json([]);
-  const seen = new Set();
-  const cells = [];
-  for (const r of csvRows) {
-    if (seen.has(r.cell_name)) continue;
-    seen.add(r.cell_name);
-    cells.push({
-      cell_name:      r.cell_name,
-      enodeb_name:    r.enodeb_name,
-      latitude:       num(r.latitude),
-      longitude:      num(r.longitude),
-      azimuth:        num(r.azimuth),
-      frequency_band: r.frequency_band,
-      cell_fdd_tdd:   r.cell_mode,
-      local_cell_id:  r.localcell_id,
+// ── Cells list ───────────────────────────────────────────────────────────────
+app.get('/api/cells', (req, res) => {
+  const { technology, health, search, sort = 'health_asc', page = 1, limit = 50 } = req.query;
+
+  let cells = cellDailyLatest;
+  if (technology && technology !== 'all') cells = cells.filter(c => c.technology === technology);
+  if (health     && health !== 'all')     cells = cells.filter(c => c.health_status === health);
+  if (search) {
+    const q = search.toLowerCase();
+    cells = cells.filter(c =>
+      c.cell_name.toLowerCase().includes(q) || (c.site_name || '').toLowerCase().includes(q)
+    );
+  }
+
+  if (sort === 'health_asc')  cells = [...cells].sort((a, b) => (a.composite_health_score ?? 100) - (b.composite_health_score ?? 100));
+  if (sort === 'health_desc') cells = [...cells].sort((a, b) => (b.composite_health_score ?? 0)   - (a.composite_health_score ?? 0));
+  if (sort === 'throughput')  cells = [...cells].sort((a, b) => (b.avg_dl_user_throughput_kbps ?? 0) - (a.avg_dl_user_throughput_kbps ?? 0));
+  if (sort === 'congestion')  cells = [...cells].sort((a, b) => (b.congestion_score ?? 0) - (a.congestion_score ?? 0));
+
+  const { items, total, page: p, pages } = paginate(cells, page, limit);
+  res.json({ cells: items.map(cellShape), total, page: p, pages });
+});
+
+// ── Single cell ──────────────────────────────────────────────────────────────
+app.get('/api/cells/:cellName', (req, res) => {
+  const row = cellDailyByCell[req.params.cellName];
+  if (!row) {
+    const legacy = legacyCellByName[req.params.cellName];
+    if (!legacy) return res.status(404).json({ error: `Cell '${req.params.cellName}' not found` });
+    return res.json({
+      cell_name: legacy.cell_name,
+      site_name: legacy.site_name,
+      technology: legacy.technology,
+      health_status: legacy.state,
+      composite_health_score: legacy.kpi_composite_health,
+      congestion_score: legacy.kpi_congestion_risk,
+      congestion_label: legacy.kpi_congestion_risk >= 80 ? 'Critical' : legacy.kpi_congestion_risk >= 60 ? 'High' : 'Moderate',
+      user_experience_score: legacy.kpi_uei,
+      efficiency_score: legacy.kpi_cell_efficiency,
+      reliability_score: legacy.kpi_coverage_quality,
+      avg_prb_dl: legacy.resource_blocks,
+      avg_active_users: legacy.active_users,
+      avg_throughput_kbps: legacy.throughput,
+      avg_cqi: legacy.cqi,
+      avg_drop_rate: null,
+      avg_delay_ms: null,
+      sum_traffic_gb: null,
+      high_congestion_flag: Boolean((legacy.kpi_congestion_risk ?? 0) >= 70),
+      severe_congestion_flag: Boolean((legacy.kpi_congestion_risk ?? 0) >= 85),
+      low_throughput_flag: Boolean((legacy.throughput ?? 0) < 10000),
+      high_drop_rate_flag: false,
+      poor_quality_flag: Boolean((legacy.cqi ?? 0) < 7),
+      low_data_quality_flag: false,
+      is_synthetic_location: false,
+      latitude: legacy.latitude,
+      longitude: legacy.longitude,
+      azimuth: legacy.azimuth,
+      frequency_band: legacy.frequency_band,
+      source_dataset: legacy.source_dataset,
+      source_datetime: legacy.source_datetime,
     });
   }
-  res.json(cells);
+  res.json(cellShape(row));
 });
 
-// ── GET /api/inventory/sites ──────────────────────────────────────────────
-// Static site inventory: one record per eNodeB.
-app.get('/api/inventory/sites', (_req, res) => {
-  if (!csvRows.length) return res.json([]);
-  const siteMap = {};
-  for (const r of csvRows) {
-    const site = r.enodeb_name;
-    if (!siteMap[site]) {
-      siteMap[site] = {
-        enodeb_name: site,
-        latitude:    num(r.latitude),
-        longitude:   num(r.longitude),
-        cells:       new Set(),
-        bands:       new Set(),
+// ── Sites list ───────────────────────────────────────────────────────────────
+app.get('/api/sites', (req, res) => {
+  const { technology, health, search, page = 1, limit = 50 } = req.query;
+
+  let sites = siteDailyLatest.map(siteShape);
+  if (technology && technology !== 'all') sites = sites.filter(s => s.technology === technology);
+  if (health     && health !== 'all')     sites = sites.filter(s => s.health_status === health);
+  if (search) {
+    const q = search.toLowerCase();
+    sites = sites.filter(s => s.site_name.toLowerCase().includes(q));
+  }
+  sites.sort((a, b) => (a.avg_health_score ?? 100) - (b.avg_health_score ?? 100));
+
+  const { items, total, page: p, pages } = paginate(sites, page, limit);
+  res.json({ sites: items, total, page: p, pages });
+});
+
+// ── Synthetic cell locations for map demo ───────────────────────────────────
+app.get('/api/cell-locations', (req, res) => {
+  try {
+    const compact = String(req.query.compact ?? '0') === '1';
+    const limitRaw = parseInt(req.query.limit ?? '0', 10);
+    const sourceRows = legacyCellLocations.length ? legacyCellLocations : (() => {
+      const syntheticMap = loadSyntheticLocationMap(cellDailyLatest);
+      return cellDailyLatest.map((r) => {
+        const s = syntheticMap[r.cell_name] || null;
+        const health = round(r.composite_health_score);
+        const congestion = round(r.congestion_score);
+        const throughput = Math.round(r.avg_dl_user_throughput_kbps ?? 0);
+        const prb = round(r.avg_prb_dl);
+        const users = round(r.avg_active_users);
+        const cqi = round(r.avg_cqi);
+
+        return {
+          cell_name: r.cell_name,
+          site_name: r.site_name,
+          enodeb_name: r.site_name,
+          technology: r.technology,
+          state: r.health_status,
+          latitude: s?.latitude ?? null,
+          longitude: s?.longitude ?? null,
+          azimuth: s?.azimuth ?? 0,
+          frequency_band: s?.frequency_band ?? null,
+          antenna_height_m: s?.antenna_height_m ?? null,
+          electrical_tilt: s?.electrical_tilt ?? null,
+          rs_power_dbm: s?.rs_power_dbm ?? null,
+          throughput,
+          active_users: users,
+          cqi,
+          resource_blocks: prb,
+          kpi_congestion_risk: congestion,
+          kpi_uei: round(r.user_experience_score),
+          kpi_coverage_quality: round(r.reliability_score),
+          kpi_cell_efficiency: round(r.efficiency_score),
+          kpi_composite_health: health,
+          kpi_ta_distance_m: null,
+          kpi_ta_zone: null,
+          health_score: health,
+          congestion_score: congestion,
+          prb_load: prb,
+          avg_prb_dl: prb,
+          avg_throughput_kbps: throughput,
+          is_synthetic_location: true,
+        };
+      }).filter(c => c.latitude != null && c.longitude != null);
+    })();
+
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, sourceRows.length) : sourceRows.length;
+
+    const cells = sourceRows.map((fullRow) => {
+      if (!compact) return fullRow;
+      return {
+        cell_name: fullRow.cell_name,
+        site_name: fullRow.site_name,
+        technology: fullRow.technology,
+        latitude: fullRow.latitude,
+        longitude: fullRow.longitude,
+        azimuth: fullRow.azimuth,
+        frequency_band: fullRow.frequency_band,
+        kpi_ta_distance_m: fullRow.kpi_ta_distance_m,
+        kpi_composite_health: fullRow.kpi_composite_health,
+        kpi_congestion_risk: fullRow.kpi_congestion_risk,
+        throughput: fullRow.throughput,
+        active_users: fullRow.active_users,
+        resource_blocks: fullRow.resource_blocks,
+        is_synthetic_location: fullRow.is_synthetic_location,
+      };
+    });
+
+    const sliced = cells.slice(0, limit);
+
+    res.json({
+      cells: sliced,
+      total: cells.length,
+      returned: sliced.length,
+      date: latestDate,
+      metadata: legacyCellLocations.length ? CURRENT_LOCATION_METADATA : SYNTHETIC_LOCATION_METADATA,
+    });
+  } catch (err) {
+    res.status(500).json({ error: `Failed to prepare synthetic cell locations: ${err.message}` });
+  }
+});
+
+app.get('/api/location-metadata', (_req, res) => {
+  res.json(legacyCellLocations.length ? CURRENT_LOCATION_METADATA : SYNTHETIC_LOCATION_METADATA);
+});
+
+// ── Cell Analysis (proxy → Python agent on 5002, local fallback) ─────────────
+app.post('/api/cell-analysis', (req, res) => {
+  const body = JSON.stringify(req.body);
+  const opts  = {
+    hostname: '127.0.0.1', port: 5002, path: '/analyze', method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
+  };
+  const proxy = http.request(opts, (pr) => {
+    let data = '';
+    pr.on('data', c => { data += c; });
+    pr.on('end', () => {
+      try { res.status(pr.statusCode).json(JSON.parse(data)); }
+      catch { res.status(502).json({ error: 'Bad response from analysis agent' }); }
+    });
+  });
+  proxy.on('error', () => {
+    const names = req.body?.cells || [];
+    const found = names.map(n => cellDailyByCell[n]).filter(Boolean).map(cellShape);
+    if (!found.length) return res.status(404).json({ error: 'Cells not found' });
+    const c = found[0];
+    const lines = found.length === 1
+      ? [
+          `# Cell Analysis: ${c.cell_name}`,
+          `**Technology:** ${c.technology}  |  **Site:** ${c.site_name}`,
+          `**Health:** ${c.composite_health_score}/100 (${c.health_status})`,
+          `**Congestion:** ${c.congestion_score}/100 (${c.congestion_label || '—'})`,
+          `**Throughput:** ${(c.avg_throughput_kbps / 1000).toFixed(1)} Mbps`,
+          `**PRB Load:** ${c.avg_prb_dl}%  |  **Active Users:** ${c.avg_active_users}`,
+          c.severe_congestion_flag ? '⚠️ CRITICAL: Severe congestion detected.' : '',
+          c.high_drop_rate_flag    ? '⚠️ CRITICAL: High drop rate.' : '',
+          c.low_throughput_flag    ? '⚠️ HIGH: Throughput below threshold.' : '',
+          c.poor_quality_flag      ? '⚠️ HIGH: Poor signal quality (low CQI).' : '',
+        ].filter(Boolean)
+      : [
+          `# Group Analysis (${found.length} cells)`,
+          `**Avg Health:** ${round(mean(found.map(f => f.composite_health_score)))}/100`,
+          `**Avg Congestion:** ${round(mean(found.map(f => f.congestion_score)))}/100`,
+          ...found.map(f => `- **${f.cell_name}** [${f.technology}]: Health ${f.composite_health_score}, Congestion ${f.congestion_score}`),
+        ];
+    res.json({ analysis: lines.join('\n\n'), cells_analyzed: found.map(f => f.cell_name), model: 'local-fallback' });
+  });
+  proxy.write(body);
+  proxy.end();
+});
+
+// ── Forecast: technology timeseries ─────────────────────────────────────────
+// GET /api/forecast/technology?technology=4G&metric=avg_prb_dl
+// Returns 48-h forecast rows for one or both technologies, one metric.
+app.get('/api/forecast/technology', (req, res) => {
+  if (!techForecast.length) return res.status(503).json({ error: 'Forecast not loaded. Run DataPipeline/build_forecasts.py first.' });
+  const { technology, metric = 'avg_prb_dl' } = req.query;
+
+  let rows = techForecast.filter(r => r.metric_name === metric);
+  if (technology && technology !== 'both') rows = rows.filter(r => r.technology === technology);
+
+  // Group by timestamp so both techs appear in same chart point
+  const tsMap = {};
+  for (const r of rows) {
+    const ts = r.forecast_timestamp instanceof Date
+      ? r.forecast_timestamp.toISOString()
+      : String(r.forecast_timestamp);
+    if (!tsMap[ts]) tsMap[ts] = { timestamp: ts };
+    const tech = r.technology;
+    tsMap[ts][`forecast_${tech}`]   = round(Number(r.forecast_value), 2);
+    tsMap[ts][`lower_${tech}`]      = round(Number(r.lower_bound), 2);
+    tsMap[ts][`upper_${tech}`]      = round(Number(r.upper_bound), 2);
+    tsMap[ts][`risk_${tech}`]       = r.risk_label ?? null;
+  }
+
+  const result = Object.values(tsMap).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  res.json({ metric, rows: result, generated_at: forecastStats?.generated_at ?? null });
+});
+
+// ── Forecast: top-risk sites ──────────────────────────────────────────────────
+// GET /api/forecast/sites?limit=20&technology=4G
+// Returns top-risk sites ranked by peak forecasted PRB.
+app.get('/api/forecast/sites', (req, res) => {
+  if (!siteForecast.length) return res.status(503).json({ error: 'Forecast not loaded.' });
+  const { technology, limit = 30 } = req.query;
+  const lim = Math.min(200, Math.max(1, parseInt(limit, 10) || 30));
+
+  const prb = siteForecast.filter(r => r.metric_name === 'avg_prb_dl');
+  const techPrb = technology && technology !== 'all'
+    ? prb.filter(r => r.technology === technology)
+    : prb;
+
+  // Peak PRB per site
+  const peakMap = {};
+  for (const r of techPrb) {
+    const key = `${r.technology}::${r.site_name}`;
+    const val = Number(r.forecast_value);
+    if (!peakMap[key] || val > peakMap[key].peak_prb) {
+      peakMap[key] = {
+        technology: r.technology,
+        site_name:  r.site_name,
+        entity_id:  r.entity_id,
+        peak_prb:   round(val, 2),
+        risk_label: r.risk_label ?? null,
+        generated_at: r.generated_at ?? null,
       };
     }
-    siteMap[site].cells.add(r.cell_name);
-    siteMap[site].bands.add(r.frequency_band);
   }
-  const sites = Object.values(siteMap).map(s => ({
-    enodeb_name: s.enodeb_name,
-    latitude:    s.latitude,
-    longitude:   s.longitude,
-    cell_count:  s.cells.size,
-    bands:       [...s.bands].sort((a, b) => Number(a) - Number(b)),
-    cell_names:  [...s.cells],
-  }));
-  res.json(sites);
+
+  const sorted = Object.values(peakMap)
+    .sort((a, b) => (b.peak_prb ?? 0) - (a.peak_prb ?? 0))
+    .slice(0, lim);
+
+  res.json({
+    sites: sorted,
+    total: Object.keys(peakMap).length,
+    generated_at: forecastStats?.generated_at ?? null,
+    model: forecastStats?.model ?? null,
+    horizon_hours: forecastStats?.horizon_hours ?? null,
+  });
 });
 
-// ── GET /api/map/snapshot?date=DD-MM-YYYY[&hour=HH:MM] ───────────────────
-// Per-cell KPI snapshot for a specific date (+ optional hour).
-// Returns { cellName: { kpi_*, avg_prb, avg_users, avg_throughput, avg_cqi } }
-// Used by the map to color sectors dynamically by date/hour.
-app.get('/api/map/snapshot', (req, res) => {
-  const { date, hour } = req.query;
-  if (!date) return res.status(400).json({ error: 'date query parameter required' });
+// ── Forecast: site timeseries ─────────────────────────────────────────────────
+// GET /api/forecast/site-detail?site_name=X&technology=4G&metric=avg_prb_dl
+app.get('/api/forecast/site-detail', (req, res) => {
+  if (!siteForecast.length) return res.status(503).json({ error: 'Forecast not loaded.' });
+  const { site_name, technology, metric = 'avg_prb_dl' } = req.query;
+  if (!site_name) return res.status(400).json({ error: 'site_name required' });
 
-  const filtered = csvRows.filter(r =>
-    hour ? r.date === `${date} ${hour}` : r.date.startsWith(date)
+  const rows = siteForecast.filter(
+    r => r.site_name === site_name &&
+         r.metric_name === metric &&
+         (!technology || r.technology === technology)
   );
-  if (!filtered.length) return res.json({});
 
-  const groups = {};
-  for (const r of filtered) {
-    if (!groups[r.cell_name]) groups[r.cell_name] = [];
-    groups[r.cell_name].push(r);
-  }
+  const result = rows.map(r => ({
+    timestamp:       r.forecast_timestamp instanceof Date ? r.forecast_timestamp.toISOString() : String(r.forecast_timestamp),
+    forecast_value:  round(Number(r.forecast_value), 2),
+    lower_bound:     round(Number(r.lower_bound), 2),
+    upper_bound:     round(Number(r.upper_bound), 2),
+    risk_label:      r.risk_label ?? null,
+    technology:      r.technology,
+  })).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 
-  const snapshot = {};
-  for (const [cellName, rows] of Object.entries(groups)) {
-    const avgPrb    = avgField(rows, 'prb_utilization');
-    const avgUsers  = avgField(rows, 'active_users');
-    const avgThrput = avgField(rows, THRPUT_COL);
-    const avgCqi    = avgField(rows, 'cqi');
-    const avgTa     = avgField(rows, 'timing_advance');
-    const avgRefPwr = avgField(rows, 'ref_signal_power_dbm');
-
-    const congestion = congestionRiskScore(avgPrb, avgUsers);
-    const uei        = userExperienceIndex(avgCqi, avgThrput);
-    const coverage   = coverageQualityKpi(avgRefPwr, avgTa);
-    const efficiency = cellEfficiencyScore(avgThrput, avgPrb);
-    const health     = compositeHealth(congestion, uei, coverage, efficiency);
-
-    snapshot[cellName] = {
-      kpi_congestion_risk:   Math.round(congestion  * 100) / 100,
-      kpi_congestion_label:  congestionLabel(congestion),
-      kpi_uei:               Math.round(uei         * 100) / 100,
-      kpi_cqi_modulation:    cqiModulationClass(avgCqi),
-      kpi_ta_distance_m:     Math.round(taToDistanceM(avgTa) * 100) / 100,
-      kpi_ta_zone:           taZone(avgTa),
-      kpi_coverage_quality:  Math.round(coverage    * 100) / 100,
-      kpi_cell_efficiency:   Math.round(efficiency  * 100) / 100,
-      kpi_composite_health:  Math.round(health      * 100) / 100,
-      kpi_cell_status:       cellStatus(health),
-      avg_prb:               Math.round(avgPrb      * 10)  / 10,
-      avg_users:             Math.round(avgUsers     * 10)  / 10,
-      avg_throughput:        Math.round(avgThrput),
-      avg_cqi:               Math.round(avgCqi       * 10)  / 10,
-    };
-  }
-  res.json(snapshot);
+  res.json({ site_name, metric, technology, rows: result });
 });
 
-// ── Startup ────────────────────────────────────────────────────────────────
-async function start() {
-  console.log('Loading dataset…');
-  await loadCSV();
-  console.log(`Loaded ${csvRows.length} rows.`);
+// ── Digital Twin simulation ───────────────────────────────────────────────────
+app.post('/api/simulate', (req, res) => {
+  const { cell_name, tilt_new, rs_power_delta = 0, a3_offset = 0, neighbour_prb = null, baseline_tilt = 6 } = req.body;
+  if (!cell_name) return res.status(400).json({ error: 'cell_name required' });
 
-  console.log('Computing KPIs…');
-  cellKpis = computeAllCellKpis();
-  console.log(`KPIs computed for ${Object.keys(cellKpis).length} cells.`);
+  const r = cellDailyByCell[cell_name];
+  if (!r) return res.status(404).json({ error: `Cell '${cell_name}' not found` });
 
-  app.listen(PORT, () => {
-    console.log(`Server ready → http://localhost:${PORT}`);
+  const cellData = {
+    avg_prb:        r.avg_prb_dl        ?? 50,
+    avg_users:      r.avg_active_users  ?? 10,
+    avg_throughput: r.avg_dl_user_throughput_kbps ?? 20000,
+    avg_cqi:        r.avg_cqi           ?? 9,
+    avg_ta:         4,       // TA not in new aggregates — mid-range default
+    avg_ref_pwr:    170,     // 17 dBm reference (0.1-dBm units) — typical LTE
+    baseline_tilt:  Number(baseline_tilt),
+    technology:     r.technology ?? 'default',
+  };
+
+  const params = {
+    tilt_new:       tilt_new ?? cellData.baseline_tilt,
+    rs_power_delta: Number(rs_power_delta),
+    a3_offset:      Number(a3_offset),
+  };
+
+  const result = simulate(cellData, params, neighbour_prb);
+  result.cell_name   = cell_name;
+  result.technology  = r.technology;
+  result.site_name   = r.site_name;
+  // Include the real input values so the UI can display them for transparency
+  result.real_inputs = {
+    avg_prb:       round(r.avg_prb_dl),
+    avg_users:     round(r.avg_active_users),
+    avg_throughput_mbps: round((r.avg_dl_user_throughput_kbps ?? 0) / 1000, 2),
+    avg_cqi:       round(r.avg_cqi),
+  };
+  res.json(result);
+});
+
+// ── Cell analysis streaming (SSE) ─────────────────────────────────────────────
+app.post('/api/cell-analysis-stream', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders();
+
+  const body = JSON.stringify(req.body);
+  const opts = {
+    hostname: '127.0.0.1', port: 5002, path: '/analyze-stream', method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
+  };
+
+  const proxy = http.request(opts, (pr) => { pr.pipe(res); });
+  proxy.on('error', () => {
+    res.write(`data: ${JSON.stringify({ error: 'Analysis agent not available (port 5002). Start AnalysisAgent/agent.py.' })}\n\n`);
+    res.end();
+  });
+  proxy.write(body);
+  proxy.end();
+});
+
+// ── Map — site geo + live KPIs ───────────────────────────────────────────────
+app.get('/api/map/sites', (_req, res) => {
+  if (!siteGeo.length) {
+    return res.status(503).json({ error: 'Geo data not available. Run DataPipeline/generate_site_geo.py first.' });
+  }
+
+  // Build a quick lookup: site_name -> aggregated KPIs from site_daily_kpis
+  const siteKpi = {};
+  for (const s of siteDailyLatest) {
+    siteKpi[s.site_name] = s;
+  }
+
+  // Build per-cell lookup for cell-level health
+  const cellKpi = cellDailyByCell;
+
+  const result = siteGeo.map(site => {
+    const kpi = siteKpi[site.site_name] ?? null;
+    const hasAlert = kpi ? (
+      kpi.high_congestion_flag || kpi.severe_congestion_flag ||
+      kpi.low_throughput_flag  || kpi.high_drop_rate_flag    ||
+      kpi.poor_quality_flag    || kpi.low_data_quality_flag
+    ) : false;
+
+    return {
+      site_name:     site.site_name,
+      lat:           site.lat,
+      lng:           site.lng,
+      health_status: kpi?.health_status   ?? 'Unknown',
+      health_score:  round(kpi?.composite_health_score) ?? null,
+      congestion:    round(kpi?.congestion_score)        ?? null,
+      throughput:    Math.round(kpi?.avg_dl_user_throughput_kbps ?? 0),
+      prb:           round(kpi?.avg_prb_dl)              ?? null,
+      has_alert:     hasAlert,
+      cells: site.cells.map(c => {
+        const ck = cellKpi[c.cell_name] ?? null;
+        return {
+          cell_name:  c.cell_name,
+          azimuth:    c.azimuth,
+          technology: c.technology,
+          health:     round(ck?.composite_health_score) ?? null,
+          congestion: round(ck?.congestion_score)        ?? null,
+          has_alert:  ck ? Boolean(
+            ck.high_congestion_flag || ck.severe_congestion_flag ||
+            ck.low_throughput_flag  || ck.high_drop_rate_flag    ||
+            ck.poor_quality_flag    || ck.low_data_quality_flag
+          ) : false,
+        };
+      }),
+    };
+  });
+
+  res.json({ sites: result, date: latestDate });
+});
+
+// ── Chat (proxy → Python agent /chat on 5002) ────────────────────────────────
+app.post('/api/chat', (req, res) => {
+  const body = JSON.stringify(req.body);
+  const opts  = {
+    hostname: '127.0.0.1', port: 5002, path: '/chat', method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
+  };
+  const proxy = http.request(opts, (pr) => {
+    let data = '';
+    pr.on('data', c => { data += c; });
+    pr.on('end', () => {
+      try { res.json(JSON.parse(data)); }
+      catch { res.status(502).json({ error: 'Bad response from chat service' }); }
+    });
+  });
+  proxy.on('error', () =>
+    res.status(503).json({ response: 'Chat service unavailable. Make sure the backend is running (it auto-starts the agent).' })
+  );
+  proxy.write(body);
+  proxy.end();
+});
+
+// ── Analysis Agent subprocess ───────────────────────────────────────────────
+let agentProcess = null;
+
+function spawnAgent() {
+  const agentScript = path.join(__dirname, '..', 'AnalysisAgent', 'agent.py');
+  const py = process.platform === 'win32' ? 'python' : 'python3';
+
+  console.log(`[Agent] Starting Python analysis agent (${py} ${agentScript})…`);
+  agentProcess = spawn(py, [agentScript], {
+    cwd: path.join(__dirname, '..', 'AnalysisAgent'),
+    env: { ...process.env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  agentProcess.stdout.on('data', d =>
+    process.stdout.write('[Agent] ' + d.toString())
+  );
+  agentProcess.stderr.on('data', d =>
+    process.stderr.write('[Agent] ' + d.toString())
+  );
+  agentProcess.on('exit', (code, signal) => {
+    if (signal !== 'SIGTERM' && signal !== 'SIGKILL') {
+      console.warn(`[Agent] Process exited (code=${code}). AI analysis features will fall back to local summaries.`);
+    }
+    agentProcess = null;
+  });
+  agentProcess.on('error', (err) => {
+    console.warn(`[Agent] Failed to start: ${err.message}. Make sure Python and the AnalysisAgent dependencies are installed.`);
+    agentProcess = null;
   });
 }
 
-start().catch((err) => {
-  console.error('Startup error:', err);
-  process.exit(1);
-});
+function stopAgent() {
+  if (agentProcess) {
+    agentProcess.kill();
+    agentProcess = null;
+  }
+}
+
+for (const sig of ['exit', 'SIGINT', 'SIGTERM']) {
+  process.on(sig, () => { stopAgent(); });
+}
+
+// ── Startup ──────────────────────────────────────────────────────────────────
+async function start() {
+  console.log('═══════════════════════════════════════════');
+  console.log('   P2M Telecom Analytics Backend  v2.0   ');
+  console.log('═══════════════════════════════════════════');
+  spawnAgent();
+  await loadData();
+  app.listen(PORT, () => {
+    console.log(`\n✓  http://localhost:${PORT}\n`);
+    console.log(`   Cells   : ${cellDailyLatest.length.toLocaleString()}`);
+    console.log(`   Sites   : ${siteDailyLatest.length.toLocaleString()}`);
+    console.log(`   Alerts  : ${alertsLatest.length.toLocaleString()} flagged cells`);
+    console.log(`   Hourly  : ${techHourly.length.toLocaleString()} rows`);
+    console.log('═══════════════════════════════════════════');
+  });
+}
+
+start().catch(err => { console.error('Startup failed:', err); process.exit(1); });

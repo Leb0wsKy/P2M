@@ -1,0 +1,260 @@
+{
+  "4G": {
+    "technology": "4G",
+    "input_file": "Dataset_new/Dataset/Output_ALL_4G_KPI.csv",
+    "output_file": "Data\\processed\\4g_normalized.parquet",
+    "rows_read": 16063682,
+    "valid_rows_written": 16063681,
+    "invalid_footer_rows": 1,
+    "timestamp_min": "2026-03-21 00:00:00",
+    "timestamp_max": "2026-04-20 16:00:00",
+    "unique_sites": 2823,
+    "unique_cells": 29823,
+    "cleaning_nullified": {
+      "drop_rate": 8344
+    },
+    "warnings": [],
+    "missing_by_column": {
+      "timestamp": {
+        "missing_count": 0,
+        "total": 16063681,
+        "missing_pct": 0.0
+      },
+      "site_name": {
+        "missing_count": 0,
+        "total": 16063681,
+        "missing_pct": 0.0
+      },
+      "cell_name": {
+        "missing_count": 0,
+        "total": 16063681,
+        "missing_pct": 0.0
+      },
+      "local_cell_id": {
+        "missing_count": 0,
+        "total": 16063681,
+        "missing_pct": 0.0
+      },
+      "fdd_tdd": {
+        "missing_count": 0,
+        "total": 16063681,
+        "missing_pct": 0.0
+      },
+      "integrity": {
+        "missing_count": 0,
+        "total": 16063681,
+        "missing_pct": 0.0
+      },
+      "cqi": {
+        "missing_count": 2137154,
+        "total": 16063681,
+        "missing_pct": 13.3
+      },
+      "prb_dl": {
+        "missing_count": 2046767,
+        "total": 16063681,
+        "missing_pct": 12.74
+      },
+      "prb_ul": {
+        "missing_count": 2046767,
+        "total": 16063681,
+        "missing_pct": 12.74
+      },
+      "active_users": {
+        "missing_count": 451797,
+        "total": 16063681,
+        "missing_pct": 2.81
+      },
+      "dl_traffic_gb": {
+        "missing_count": 451797,
+        "total": 16063681,
+        "missing_pct": 2.81
+      },
+      "ul_traffic_gb": {
+        "missing_count": 451797,
+        "total": 16063681,
+        "missing_pct": 2.81
+      },
+      "total_traffic_gb": {
+        "missing_count": 451797,
+        "total": 16063681,
+        "missing_pct": 2.81
+      },
+      "dl_throughput_kbps": {
+        "missing_count": 2150696,
+        "total": 16063681,
+        "missing_pct": 13.39
+      },
+      "dl_user_throughput_kbps": {
+        "missing_count": 2173845,
+        "total": 16063681,
+        "missing_pct": 13.53
+      },
+      "ul_throughput_kbps": {
+        "missing_count": 2152844,
+        "total": 16063681,
+        "missing_pct": 13.4
+      },
+      "ul_user_throughput_kbps": {
+        "missing_count": 2156290,
+        "total": 16063681,
+        "missing_pct": 13.42
+      },
+      "drop_rate": {
+        "missing_count": 2181001,
+        "total": 16063681,
+        "missing_pct": 13.58
+      },
+      "rrc_success_rate": {
+        "missing_count": 2176652,
+        "total": 16063681,
+        "missing_pct": 13.55
+      },
+      "erab_setup_success_rate": {
+        "missing_count": 2169151,
+        "total": 16063681,
+        "missing_pct": 13.5
+      },
+      "handover_success_rate": {
+        "missing_count": 2318881,
+        "total": 16063681,
+        "missing_pct": 14.44
+      },
+      "interference": {
+        "missing_count": 2046771,
+        "total": 16063681,
+        "missing_pct": 12.74
+      },
+      "delay_ms": {
+        "missing_count": 2016255,
+        "total": 16063681,
+        "missing_pct": 12.55
+      }
+    },
+    "columns_over_30pct_missing": [],
+    "columns_over_70pct_missing": []
+  },
+  "5G": {
+    "technology": "5G",
+    "input_file": "Dataset_new/Dataset/Output_ALL_5G_KPI.csv",
+    "output_file": "Data\\processed\\5g_normalized.parquet",
+    "rows_read": 1858398,
+    "valid_rows_written": 1858397,
+    "invalid_footer_rows": 1,
+    "timestamp_min": "2026-03-21 00:00:00",
+    "timestamp_max": "2026-04-20 14:00:00",
+    "unique_sites": 1121,
+    "unique_cells": 3558,
+    "cleaning_nullified": {},
+    "warnings": [],
+    "missing_by_column": {
+      "timestamp": {
+        "missing_count": 0,
+        "total": 1858397,
+        "missing_pct": 0.0
+      },
+      "site_name": {
+        "missing_count": 0,
+        "total": 1858397,
+        "missing_pct": 0.0
+      },
+      "cell_name": {
+        "missing_count": 0,
+        "total": 1858397,
+        "missing_pct": 0.0
+      },
+      "nr_cell_id": {
+        "missing_count": 0,
+        "total": 1858397,
+        "missing_pct": 0.0
+      },
+      "integrity": {
+        "missing_count": 0,
+        "total": 1858397,
+        "missing_pct": 0.0
+      },
+      "cqi": {
+        "missing_count": 81603,
+        "total": 1858397,
+        "missing_pct": 4.39
+      },
+      "prb_dl": {
+        "missing_count": 56658,
+        "total": 1858397,
+        "missing_pct": 3.05
+      },
+      "prb_ul": {
+        "missing_count": 56658,
+        "total": 1858397,
+        "missing_pct": 3.05
+      },
+      "active_users": {
+        "missing_count": 0,
+        "total": 1858397,
+        "missing_pct": 0.0
+      },
+      "dl_traffic_gb": {
+        "missing_count": 102,
+        "total": 1858397,
+        "missing_pct": 0.01
+      },
+      "ul_traffic_gb": {
+        "missing_count": 102,
+        "total": 1858397,
+        "missing_pct": 0.01
+      },
+      "total_traffic_gb": {
+        "missing_count": 102,
+        "total": 1858397,
+        "missing_pct": 0.01
+      },
+      "dl_user_throughput_kbps": {
+        "missing_count": 108695,
+        "total": 1858397,
+        "missing_pct": 5.85
+      },
+      "ul_user_throughput_kbps": {
+        "missing_count": 103897,
+        "total": 1858397,
+        "missing_pct": 5.59
+      },
+      "drop_rate": {
+        "missing_count": 86804,
+        "total": 1858397,
+        "missing_pct": 4.67
+      },
+      "setup_success_rate": {
+        "missing_count": 84167,
+        "total": 1858397,
+        "missing_pct": 4.53
+      },
+      "inter_sgnb_pscell_change_sr": {
+        "missing_count": 340684,
+        "total": 1858397,
+        "missing_pct": 18.33
+      },
+      "intra_sgnb_pscell_change_sr": {
+        "missing_count": 271142,
+        "total": 1858397,
+        "missing_pct": 14.59
+      },
+      "interference": {
+        "missing_count": 56671,
+        "total": 1858397,
+        "missing_pct": 3.05
+      },
+      "delay_ms": {
+        "missing_count": 81779,
+        "total": 1858397,
+        "missing_pct": 4.4
+      },
+      "uplink_bler": {
+        "missing_count": 76124,
+        "total": 1858397,
+        "missing_pct": 4.1
+      }
+    },
+    "columns_over_30pct_missing": [],
+    "columns_over_70pct_missing": []
+  }
+}

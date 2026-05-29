@@ -1,0 +1,138 @@
+{
+  "generated_at": "2026-05-09T23:47:33Z",
+  "model": "seasonal_baseline_v1",
+  "horizon_hours": 48,
+  "history_days": 14,
+  "top_sites_requested": 200,
+  "technology_forecast": {
+    "entities": 2,
+    "rows": 480
+  },
+  "site_forecast": {
+    "entities": 200,
+    "rows": 48000
+  },
+  "warnings_count": 5,
+  "top_risk_sites": [
+    {
+      "technology": "4G",
+      "site_name": "site566_0090_LM",
+      "peak_prb": 96.39,
+      "risk_label": "Critical"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site956_0177",
+      "peak_prb": 94.46,
+      "risk_label": "Critical"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site1049_0047_LM",
+      "peak_prb": 94.17,
+      "risk_label": "Critical"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site2228_0039_LM",
+      "peak_prb": 93.2,
+      "risk_label": "Critical"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site147_0102_BO_RO",
+      "peak_prb": 92.53,
+      "risk_label": "Critical"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site85_0032_TC",
+      "peak_prb": 92.11,
+      "risk_label": "Critical"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site824_0119_LM",
+      "peak_prb": 91.4,
+      "risk_label": "Critical"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site1187_0003_LM",
+      "peak_prb": 90.94,
+      "risk_label": "Critical"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site2115_0057_LM",
+      "peak_prb": 89.93,
+      "risk_label": "High"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site2097_0129_LM",
+      "peak_prb": 89.53,
+      "risk_label": "High"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site2008_0221_LM",
+      "peak_prb": 89.1,
+      "risk_label": "High"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site1259_0045_LM",
+      "peak_prb": 88.95,
+      "risk_label": "High"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site214_0021_LM",
+      "peak_prb": 88.79,
+      "risk_label": "High"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site450_0097_TF",
+      "peak_prb": 88.77,
+      "risk_label": "High"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site2206_0318_LM",
+      "peak_prb": 88.47,
+      "risk_label": "High"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site2494_0204_TF",
+      "peak_prb": 88.37,
+      "risk_label": "High"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site1596_0036_LM",
+      "peak_prb": 88.12,
+      "risk_label": "High"
+    },
+    {
+      "technology": "5G",
+      "site_name": "site914_0034_TC",
+      "peak_prb": 88.03,
+      "risk_label": "High"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site1403_0101_LM",
+      "peak_prb": 87.9,
+      "risk_label": "High"
+    },
+    {
+      "technology": "4G",
+      "site_name": "site1242_0076_LM",
+      "peak_prb": 87.81,
+      "risk_label": "High"
+    }
+  ]
+}

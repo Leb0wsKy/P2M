@@ -1,0 +1,277 @@
+/* ── Forecast Page ───────────────────────────────────────────────────────── */
+.forecast-page {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+/* Header */
+.fc-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.fc-page-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--t1);
+  margin: 0;
+}
+.fc-page-sub {
+  font-size: 13px;
+  color: var(--t3);
+  margin: 4px 0 0;
+}
+
+/* Tech filter pills */
+.fc-tech-pills {
+  display: flex;
+  gap: 6px;
+}
+.fc-tech-pill {
+  padding: 6px 18px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--t2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.fc-tech-pill:hover { background: var(--bg-hover); color: var(--t1); }
+.fc-tech-pill.active {
+  background: var(--accent-d);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Metric tabs */
+.fc-metric-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fc-metric-tab {
+  padding: 7px 14px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--t2);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.fc-metric-tab:hover { background: var(--bg-hover); color: var(--t1); }
+.fc-metric-tab.active {
+  background: var(--accent-d);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Chart section */
+.fc-chart-section {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 20px 24px;
+}
+.fc-chart-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.fc-chart-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--t1);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fc-gen-at {
+  font-size: 11px;
+  color: var(--t3);
+  font-weight: 400;
+}
+.fc-chart-stats {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* Stat cards */
+.fc-stat-card {
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 10px 16px;
+  min-width: 110px;
+}
+.fc-stat-title  { font-size: 11px; color: var(--t3); margin-bottom: 4px; }
+.fc-stat-value  { font-size: 18px; font-weight: 700; color: var(--t1); }
+.fc-stat-sub    { font-size: 11px; color: var(--t3); margin-top: 2px; }
+
+/* Lower section */
+.fc-lower {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.fc-lower--split {
+  display: grid;
+  grid-template-columns: 1fr 400px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .fc-lower--split { grid-template-columns: 1fr; }
+}
+
+/* Risk section */
+.fc-risk-section {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 20px 24px;
+}
+.fc-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fc-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--t1);
+  margin: 0;
+}
+
+/* Risk table */
+.fc-risk-table-wrap {
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: 420px;
+}
+.fc-risk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.fc-risk-table th {
+  text-align: left;
+  padding: 8px 12px;
+  color: var(--t3);
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.fc-risk-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--t1);
+  white-space: nowrap;
+}
+.fc-risk-row {
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.fc-risk-row:hover  { background: var(--bg-hover); }
+.fc-risk-row.selected { background: var(--accent-d); }
+.fc-rank      { color: var(--t3); width: 36px; }
+.fc-site-name { font-weight: 500; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.fc-prb-val   { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Tech badge */
+.fc-tech-badge {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+/* Risk badge */
+.fc-risk-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+/* Site detail drawer */
+.fc-drawer {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: sticky;
+  top: 16px;
+}
+.fc-drawer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.fc-drawer-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--t1);
+}
+.fc-drawer-close {
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  color: var(--t2);
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fc-drawer-close:hover { color: var(--t1); }
+.fc-drawer-meta {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fc-drawer-meta .fc-stat-card { flex: 1; min-width: 90px; }
+
+/* Tooltip */
+.fc-tooltip {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 10px 14px;
+  font-size: 12px;
+  min-width: 160px;
+}
+.fc-tt-ts   { color: var(--t3); margin-bottom: 6px; font-size: 11px; }
+.fc-tt-row  { display: flex; justify-content: space-between; gap: 12px; margin: 2px 0; }
+.fc-tt-name { color: var(--t2); }
+.fc-tt-val  { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Loading / empty states */
+.fc-loading { padding: 40px; text-align: center; color: var(--t3); font-size: 14px; }
+.fc-empty   { padding: 32px; text-align: center; color: var(--t3); font-size: 13px; }

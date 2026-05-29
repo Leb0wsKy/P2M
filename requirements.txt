@@ -1,0 +1,7 @@
+# P2M — Telecom Radio Analytics
+# Python dependencies
+
+pandas
+numpy
+pyarrow
+duckdb

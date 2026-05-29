@@ -1,0 +1,21 @@
+{
+  "input_file": "Data/processed/all_tech_normalized.parquet",
+  "total_rows": 17922078,
+  "technologies": [
+    "4G",
+    "5G"
+  ],
+  "date_range": {
+    "min": "2026-03-21 00:00:00",
+    "max": "2026-04-20 16:00:00"
+  },
+  "output_files": {
+    "cell_hourly_kpis": 17909111,
+    "cell_daily_kpis": 757457,
+    "site_hourly_kpis": 2092439,
+    "site_daily_kpis": 88565,
+    "technology_hourly_kpis": 1472,
+    "technology_daily_kpis": 62,
+    "latest_cell_snapshot": 33381
+  }
+}
